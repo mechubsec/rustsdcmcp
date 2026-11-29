@@ -739,6 +739,9 @@ records what you established about SDC:
    It prints the resolved record. An unknown id, an already terminal record or
    a wrong confirmation is refused and changes nothing. Run it as the service
    user so the state file keeps its owner and mode.
+
+   Not yet supported with `--approval-digest-key-file`: a state file holding
+   keyed approvals is refused and left unchanged (mechubsec/mecmcp#644).
 4. Start the service. The next apply on the tenant is no longer blocked.
 
 ### Recovering from a failed deploy
