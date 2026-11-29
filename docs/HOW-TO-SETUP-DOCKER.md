@@ -113,8 +113,10 @@ this file — it names an environment variable via `credential_env` (default
 }
 ```
 
-Use documentation addresses only — `expected_tenant_id` is replaced with the
-real tenant ID from your SDC instance.
+Use documentation addresses only. `tenant` is a free-form local alias — SDC
+has no "tenant name" and the value is never checked against your Organization
+name. `expected_tenant_id` is the **Organization ID** shown in the SDC portal;
+startup refuses to run if the credential belongs to a different one.
 
 `credentials.env` — one shell-compatible assignment using the name from
 `credential_env`:

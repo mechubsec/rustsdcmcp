@@ -196,7 +196,9 @@ sudoedit /etc/rustsdcmcp/credentials.env
 ```
 
 `sdc.json` must retain the HTTPS SDC endpoint, use the desired local tenant
-alias, and set `expected_tenant_id` to the operator-obtained SDC tenant ID. The
+alias (free-form; it is not checked against SDC, so it need not match your
+Organization name), and set `expected_tenant_id` to the **Organization ID**
+shown in the SDC portal (the tenant ID the credential resolves to). The
 credentials file contains one shell-compatible assignment using the name from
 `credential_env`, for example `SDC_API_TOKEN=...`; never put a real value in
 the README or JSON.

@@ -163,8 +163,9 @@ pct exec 614 -- bash -lc '
 '
 ```
 
-`sdc.json` is 0640 because it contains no secrets — only the tenant alias,
-endpoint URL, and expected tenant ID. The credentials live in `credentials.env`.
+`sdc.json` is 0640 because it contains no secrets — only the tenant alias
+(free-form, never checked against SDC), endpoint URL, and `expected_tenant_id`
+(the **Organization ID** shown in the SDC portal, not the Organization name). The credentials live in `credentials.env`.
 
 ## 6. The site drop-in
 
