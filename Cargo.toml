@@ -54,7 +54,7 @@ mecmcp-audit = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp"
 mecmcp-auth = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
 mecmcp-changeset = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
 mecmcp-redact = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
-mecmcp-runtime = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
+mecmcp-runtime = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0", features = ["state-cmd"] }
 mecmcp-secret = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
 mecmcp-server = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }
 mecmcp-transport = { version = "0.36.0", git = "https://github.com/mechubsec/mecmcp", tag = "v0.36.0" }

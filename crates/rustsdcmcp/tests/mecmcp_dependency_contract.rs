@@ -95,8 +95,14 @@ fn all_mecmcp_crates_use_one_released_tag_and_commit() {
         fs::read_to_string(workspace_root.join("Cargo.lock")).expect("read workspace lockfile");
 
     for package in PACKAGES {
+        // mecmcp-runtime alone opts into the shared `state resolve` subcommand.
+        let features = if package == "mecmcp-runtime" {
+            r#", features = ["state-cmd"]"#
+        } else {
+            ""
+        };
         let declaration = format!(
-            r#"{package} = {{ version = "{VERSION}", git = "{REPOSITORY}", tag = "{TAG}" }}"#
+            r#"{package} = {{ version = "{VERSION}", git = "{REPOSITORY}", tag = "{TAG}"{features} }}"#
         );
         assert!(
             manifest.lines().any(|line| line == declaration),

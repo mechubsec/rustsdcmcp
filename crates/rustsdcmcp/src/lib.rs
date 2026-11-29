@@ -6,7 +6,6 @@
 mod http_transport;
 mod server;
 mod signals;
-pub mod state_cmd;
 
 pub use http_transport::{build_http_router, serve_http};
 pub use server::{
