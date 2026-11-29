@@ -1,8 +1,8 @@
 //! Security Director Cloud MCP server executable.
 
 use anyhow::{Context, Result};
-use clap::Parser as _;
 use mecmcp_auth::{NoGrant, TokenStoreFile};
+use mecmcp_changeset::OperationLimits;
 use mecmcp_runtime::cli::{Cli, Command, ParsedCli, Transport};
 use mecmcp_secret::naming::{ServerNaming, known};
 use mecmcp_secret::validate::{CredentialFileRole, CredentialFileSpec, validate_credential_files};
@@ -650,14 +650,14 @@ fn validate_sbom_file(package_dir: &Path) -> Result<()> {
 
     // Check mecmcp-* components
     let expected_mecmcp_components = [
-        ("mecmcp-audit", "0.31.0"),
-        ("mecmcp-auth", "0.31.0"),
-        ("mecmcp-changeset", "0.31.0"),
-        ("mecmcp-redact", "0.31.0"),
-        ("mecmcp-runtime", "0.31.0"),
-        ("mecmcp-secret", "0.31.0"),
-        ("mecmcp-server", "0.31.0"),
-        ("mecmcp-transport", "0.31.0"),
+        ("mecmcp-audit", "0.36.0"),
+        ("mecmcp-auth", "0.36.0"),
+        ("mecmcp-changeset", "0.36.0"),
+        ("mecmcp-redact", "0.36.0"),
+        ("mecmcp-runtime", "0.36.0"),
+        ("mecmcp-secret", "0.36.0"),
+        ("mecmcp-server", "0.36.0"),
+        ("mecmcp-transport", "0.36.0"),
     ];
 
     let mut found_mecmcp: Vec<(String, String)> = Vec::new();
@@ -734,13 +734,6 @@ fn validate_package(package_dir: &Path) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // `state` is handled before the shared parser: the shared `Cli` owns the
-    // only subcommand slot. It needs no config, credentials or network.
-    if std::env::args_os().nth(1).is_some_and(|arg| arg == "state") {
-        // The leading `state` stands in as the binary name for clap.
-        let state_cli = rustsdcmcp::state_cmd::StateCli::parse_from(std::env::args_os().skip(1));
-        return rustsdcmcp::state_cmd::run(state_cli.action);
-    }
     let sighup_handler: SighupHandler =
         rustsdcmcp::install_early_sighup_handler().context("installing early SIGHUP handler")?;
     // `parse_for`/`parse_with_provenance` name the binary and its version, so
@@ -778,6 +771,14 @@ async fn main() -> Result<()> {
         max_request_burst_per_token,
         tool_mode,
     } = parsed.cli;
+    // Offline `state` recovery needs no config, credentials or network, so it
+    // runs before any of them are read.
+    if let Some(Command::State { action }) = args.command {
+        let output = mecmcp_runtime::state_cmd::run(action, OperationLimits::default())
+            .map_err(anyhow::Error::from)?;
+        println!("{}", serde_json::to_string_pretty(&output)?);
+        return Ok(());
+    }
     mecmcp_runtime::cli_validate::validate_or_exit(&args);
 
     // Decide the listener's authentication boundary alongside the rest of the
