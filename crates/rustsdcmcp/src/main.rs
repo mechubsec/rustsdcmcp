@@ -1,6 +1,7 @@
 //! Security Director Cloud MCP server executable.
 
 use anyhow::{Context, Result};
+use clap::Parser as _;
 use mecmcp_auth::{NoGrant, TokenStoreFile};
 use mecmcp_runtime::cli::{Cli, Command, ParsedCli, Transport};
 use mecmcp_secret::naming::{ServerNaming, known};
@@ -733,6 +734,13 @@ fn validate_package(package_dir: &Path) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // `state` is handled before the shared parser: the shared `Cli` owns the
+    // only subcommand slot. It needs no config, credentials or network.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "state") {
+        // The leading `state` stands in as the binary name for clap.
+        let state_cli = rustsdcmcp::state_cmd::StateCli::parse_from(std::env::args_os().skip(1));
+        return rustsdcmcp::state_cmd::run(state_cli.action);
+    }
     let sighup_handler: SighupHandler =
         rustsdcmcp::install_early_sighup_handler().context("installing early SIGHUP handler")?;
     // `parse_for`/`parse_with_provenance` name the binary and its version, so
