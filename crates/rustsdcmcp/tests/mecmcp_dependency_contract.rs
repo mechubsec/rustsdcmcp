@@ -30,9 +30,9 @@ const LOCKED_PACKAGES: [&str; 8] = [
     "mecmcp-server",
     "mecmcp-transport",
 ];
-const VERSION: &str = "0.31.0";
-const TAG: &str = "v0.31.0";
-const COMMIT: &str = "94f51248c8335d0a6961bff497c5c947f25e0d8e";
+const VERSION: &str = "0.36.0";
+const TAG: &str = "v0.36.0";
+const COMMIT: &str = "8fb19706d784e609b70f5a3c8ef31f252892f3a4";
 const REPOSITORY: &str = "https://github.com/mechubsec/mecmcp";
 
 fn validate_mecmcp_lockfile(lock: &str) -> Result<(), String> {
