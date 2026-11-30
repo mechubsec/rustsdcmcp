@@ -44,9 +44,11 @@ pub(crate) struct PollSettings {
 pub struct SdcConfig {
     /// Configuration schema version.
     pub version: u32,
-    /// Stable local tenant alias used by MCP scopes.
+    /// Stable local tenant alias used by MCP scopes. Free-form; never compared
+    /// with the SDC Organization name.
     pub tenant: String,
-    /// Tenant identifier that the startup scope probe must return.
+    /// SDC tenant ID (the Organization ID in the SDC portal) that the startup
+    /// scope probe must return.
     pub expected_tenant_id: String,
     /// Name of the environment variable containing the SDC credential.
     ///
@@ -282,7 +284,7 @@ fn validate_identifier(field: &'static str, value: &str) -> Result<(), ConfigErr
     {
         return Err(ConfigError::Invalid(match field {
             "tenant" => "tenant must be 1-256 non-whitespace bytes",
-            _ => "expected_tenant_id must be 1-256 non-whitespace bytes",
+            _ => "expected_tenant_id (the SDC Organization ID) must be 1-256 non-whitespace bytes",
         }));
     }
     Ok(())

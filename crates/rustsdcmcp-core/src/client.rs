@@ -2935,7 +2935,9 @@ pub enum SdcError {
     #[error(transparent)]
     Page(#[from] crate::paging::PageError),
     /// Credential tenant scope differed from operator configuration.
-    #[error("credential tenant scope does not match expected_tenant_id")]
+    #[error(
+        "credential belongs to a different SDC tenant than expected_tenant_id; set expected_tenant_id in sdc.json to the Organization ID shown in the SDC portal"
+    )]
     TenantMismatch,
     /// SDC rejected the request.
     #[error("SDC API error {status} ({code}): {message}")]
