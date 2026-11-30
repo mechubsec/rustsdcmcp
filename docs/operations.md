@@ -18,7 +18,7 @@ test "${#archives[@]}" -eq 1
 
 Current source pins all seven shared `mecmcp` crates — `mecmcp-audit`,
 `mecmcp-auth`, `mecmcp-changeset`, `mecmcp-redact`, `mecmcp-runtime`,
-`mecmcp-server`, and `mecmcp-transport` — to `v0.31.0`.
+`mecmcp-server`, and `mecmcp-transport` — to `v0.36.0`.
 The immutable acceptance record for the
 original lab deployment, built before any of the tagged releases, is
 [`lab-deployment-606.md`](lab-deployment-606.md).
@@ -531,8 +531,9 @@ when minting a token that should author IPS content.
     with its failure details kept.
   - A later write timed out, was cancelled, or got an error that does not
     prove it was refused: its outcome is unknown, so the operation is
-    `Indeterminate`, as a single write's would be. No tool here clears an
-    `Indeterminate` operation yet.
+    `Indeterminate`, as a single write's would be. Check which writes landed
+    in SDC, then clear it offline with `rustsdcmcp state resolve` (see
+    "Resolving an indeterminate operation").
 
 ### SDC commits twice per deploy
 
@@ -711,7 +712,38 @@ state is in memory and planned/approved operations do not survive restart.
 An indeterminate deployment means the request may have reached SDC but this
 process did not observe a terminal state. Reconcile it using
 `get_sdc_deploy_status`, the per-device result tool, and the SDC portal before
-planning another deployment.
+planning another deployment. Then record the result with
+`rustsdcmcp state resolve` (see "Resolving an indeterminate operation").
+
+### Resolving an indeterminate operation
+
+`discard_sdc_operation` refuses an `Indeterminate` operation, so it keeps
+blocking the tenant. The only way to clear it is the offline command, which
+records what you established about SDC:
+
+1. Stop the service. The command refuses to run while a server owns the state
+   file, so a running server cannot overwrite the repair.
+2. Establish what happened: `get_sdc_deploy_status` and the per-device result
+   for a deploy, or the SDC objects themselves for a write. Do not guess.
+3. Resolve it as `committed` (SDC applied the change) or `discarded` (it did
+   not), confirming with the exact text `RESOLVED <operation-id> AS COMMITTED`
+   or `RESOLVED <operation-id> AS DISCARDED`:
+
+   ```sh
+   rustsdcmcp state resolve \
+     --state-file /var/lib/rustsdcmcp/changeset-state.json \
+     --operation-id <operation-id> --disposition committed \
+     --confirmation "RESOLVED <operation-id> AS COMMITTED"
+   ```
+
+   It prints the resolved record. An unknown id, an already terminal record or
+   a wrong confirmation is refused and changes nothing. Run it as the service
+   user so the state file keeps its owner and mode.
+
+   If the server runs with `--approval-digest-key-file`, pass the same file to
+   `state resolve` (`--approval-digest-key-file /etc/rustsdcmcp/approval-digest.key`).
+   A state file holding keyed approvals is refused without it, and left
+   unchanged.
 
 ### Recovering from a failed deploy
 

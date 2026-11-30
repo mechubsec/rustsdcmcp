@@ -162,28 +162,6 @@ dependencies = [
 
 [[package]]
 name = "axum-server"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1df331683d982a0b9492b38127151e6453639cd34926eb9c07d4cd8c6d22bfc"
-dependencies = [
- "arc-swap",
- "bytes",
- "either",
- "fs-err",
- "http",
- "http-body",
- "hyper",
- "hyper-util",
- "pin-project-lite",
- "rustls",
- "rustls-pki-types",
- "tokio",
- "tokio-rustls",
- "tower-service",
-]
-
-[[package]]
-name = "axum-server"
 version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3766086d344b8f8d2a9cf6fb211b581de5b160e052d7bc75a92e58cc41909054"
@@ -411,9 +389,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures",
@@ -1242,8 +1220,8 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mecmcp-audit"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1272,8 +1250,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-auth"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "arc-swap",
  "chrono",
@@ -1291,8 +1269,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-changeset"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -1316,8 +1294,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-redact"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "hmac",
  "quick-xml",
@@ -1329,8 +1307,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-runtime"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "anyhow",
  "clap",
@@ -1338,6 +1316,7 @@ dependencies = [
  "http",
  "mecmcp-audit",
  "mecmcp-auth",
+ "mecmcp-changeset",
  "mecmcp-secret",
  "rustix",
  "thiserror",
@@ -1348,8 +1327,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-secret"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "rustix",
  "thiserror",
@@ -1358,8 +1337,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-server"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "http",
  "mecmcp-audit",
@@ -1375,11 +1354,11 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-transport"
-version = "0.31.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.31.0#94f51248c8335d0a6961bff497c5c947f25e0d8e"
+version = "0.36.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
 dependencies = [
  "axum",
- "axum-server 0.8.0",
+ "axum-server",
  "chrono",
  "dashmap",
  "futures",
@@ -1950,7 +1929,7 @@ version = "0.7.2"
 dependencies = [
  "anyhow",
  "axum",
- "axum-server 0.9.2",
+ "axum-server",
  "clap",
  "http",
  "mecmcp-audit",
@@ -2361,7 +2340,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
