@@ -10,6 +10,10 @@
 <p align="center"><strong>Async Rust Model Context Protocol server for HPE Juniper Security Director Cloud</strong><br>
 <em>a mechub project — sovereign network-security automation</em></p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/status-beta-yellow" alt="status: beta">
+</p>
+
 > **Unofficial / community project.** This is an independent community project
 > and does not claim affiliation with or endorsement by Hewlett Packard
 > Enterprise or Juniper Networks. Product names and trademarks are used only to
@@ -31,7 +35,7 @@ I/O therefore protect the management plane rather than merely decorate it.
 
 ## Current status
 
-`rustsdcmcp` exposes **81 MCP tools** (v0.7.2 and `main`; v0.7.1 and v0.7.0 shipped 81; v0.6.0 shipped 80; v0.3.1 shipped 78; v0.2.0 shipped 74): 60 bounded read
+`rustsdcmcp` exposes **81 MCP tools** (v0.8.0 and `main`; v0.7.2, v0.7.1 and v0.7.0 shipped 81; v0.6.0 shipped 80; v0.3.1 shipped 78; v0.2.0 shipped 74): 60 bounded read
 tools and 21 change-control tools. The surface
 covers the part of the SDC API that manages SRX devices and their policy; the
 rest of the product's API is deliberately out of scope.
@@ -78,13 +82,13 @@ Observed response shapes and the remaining endpoint questions are tracked in
 
 ## Download
 
-The current release, [`v0.7.2`](https://github.com/mechubsec/rustsdcmcp/releases/tag/v0.7.2),
+The current release, [`v0.8.0`](https://github.com/mechubsec/rustsdcmcp/releases/tag/v0.8.0),
 attaches a checksummed, cosign-signed LXC install tarball
-(`rustsdcmcp_0.7.2_amd64.tar.gz`) as a release asset. Download and verify it,
+(`rustsdcmcp_0.8.0_amd64.tar.gz`) as a release asset. Download and verify it,
 or build from approved source below.
 
 A `linux/amd64` container image is published for that tag to
-`ghcr.io/mechubsec/rustsdcmcp:0.7.2` and is publicly pullable with no
+`ghcr.io/mechubsec/rustsdcmcp:0.8.0` and is publicly pullable with no
 authentication.
 
 ## Build from approved source
@@ -95,7 +99,7 @@ intend to ship before building, testing, or packaging — the release tag is the
 usual choice:
 
 ```console
-approved_commit=$(git rev-parse v0.7.2^{commit})
+approved_commit=$(git rev-parse v0.8.0^{commit})
 git checkout --detach "$approved_commit"
 test "$(git rev-parse HEAD)" = "$approved_commit"
 cargo build --release --locked
@@ -168,13 +172,13 @@ Prerequisites:
   `api.sdcloud.juniperclouds.net`.
 - Root or equivalent operator access inside the LXC.
 
-Download the signed `v0.7.2` release tarball (or build one from approved
+Download the signed `v0.8.0` release tarball (or build one from approved
 source — see [Build from approved source](#build-from-approved-source) above)
 and install the verified package:
 
 ```bash
 set -euo pipefail
-mapfile -t archives < <(find . -maxdepth 1 -type f -name 'rustsdcmcp_0.7.2_amd64.tar.gz' -print)
+mapfile -t archives < <(find . -maxdepth 1 -type f -name 'rustsdcmcp_0.8.0_amd64.tar.gz' -print)
 test "${#archives[@]}" -eq 1
 archive="${archives[0]}"
 sha256sum -c "$archive.sha256"
