@@ -9,6 +9,36 @@ entries awaiting one coherent `mecmcp` release — **is cleared**. The `compat/`
 layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 `369f9bb` on the move to 0.8.0.
 
+## `v0.8.0` — 2026-11-30
+
+Project status moves from alpha to beta. The tool surface is unchanged at 81.
+
+### Added
+
+- Offline `rustsdcmcp state resolve` clears an Indeterminate operation by
+  recording an explicit `committed` or `discarded` disposition, confirmed with
+  `RESOLVED <id> AS COMMITTED|DISCARDED`. It needs no config or credentials
+  and refuses while a server owns the state file (#313, #330). It now runs on
+  `mecmcp-runtime`'s shared `state-cmd`, so `--approval-digest-key-file` works
+  for keyed deployments (mecmcp#644) and `state` appears in `--help` (#332).
+  `docs/operations.md` documents the procedure.
+
+### Security
+
+- `curve25519-dalek` 5.1.0 for RUSTSEC-2026-0620, an AVX-512 backend
+  scalar-multiplication bug patched in 5.1.0 (#331).
+
+### Changed
+
+- `mecmcp` moves to v0.36.0 (#332).
+- Dependency, base-image and workflow bumps: `rmcp` 3.12.0, `clap` 4.6.10,
+  `anyhow` 1.0.105, `toml` 1.2.3, `rand`, `uuid` and `zeroize` patch releases,
+  the `rust` and `distroless/cc-debian13` digests, and the GitHub Actions
+  groups (#326, #327, #328, #333, #334, #335).
+- Docs: `expected_tenant_id` is the SDC Organization ID, compared with SDC;
+  `tenant` is a free-form local alias used for MCP scopes and never compared
+  with SDC. The mismatch and validation errors now say so (#329, #315).
+
 ## `v0.7.2` — 2026-11-22
 
 ### Security
