@@ -16,8 +16,13 @@ WORKDIR /src
 
 ENV CARGO_BUILD_JOBS=4
 
-# Resolve the pinned toolchain (rust-toolchain.toml) and fetch all crates,
-# including the mecmcp git dependencies, while the network is still available.
+# The image already ships rustc 1.100.0, the version rust-toolchain.toml pins.
+# Select it explicitly so rustup does not go to the network for the file's
+# extra rustfmt/clippy components (not needed to build or test).
+ENV RUSTUP_TOOLCHAIN=1.100.0-x86_64-unknown-linux-gnu
+
+# Fetch all crates, including the mecmcp git dependencies, while the network
+# is still available.
 RUN rustc --version && cargo fetch --locked
 
 ENV CARGO_NET_OFFLINE=true
