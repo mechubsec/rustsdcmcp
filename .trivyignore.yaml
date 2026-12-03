@@ -11,6 +11,21 @@ misconfigurations:
       that it contains one. Container orchestrators (Compose healthcheck,
       Kubernetes liveness probes) supervise the process through the runtime
       instead. Same position as RustJunosMCP's Dockerfile.
+  - id: AVD-DS-0002
+    paths:
+      - ".oss-scanner/Dockerfile"
+    statement: >-
+      Offline, throwaway scan sandbox image, never shipped or run as a
+      service. It runs as root by design because the scanner toolchain it
+      installs needs root. Scoped to this Dockerfile only; the root
+      Dockerfile is still checked for a non-root USER.
+  - id: AVD-DS-0026
+    paths:
+      - ".oss-scanner/Dockerfile"
+    statement: >-
+      Offline, throwaway scan sandbox image, never shipped or run as a
+      service, so there is nothing for a HEALTHCHECK to supervise. Scoped to
+      this Dockerfile only.
 
 vulnerabilities:
   - id: CVE-2020-26235
