@@ -129,7 +129,7 @@ assert_exact_mecmcp_sbom_set() {
     local -a cases=(duplicate extra mixed-registry wrong-version)
     local -a mutations=(
         '.components += [.components[] | select(.name == "mecmcp-auth")]'
-        '.components += [{"name":"mecmcp-extra","version":"0.9.0"}]'
+        '.components += [{"name":"mecmcp-extra","version":"0.8.0"}]'
         '.components += [{"name":"mecmcp-auth","version":"0.5.0","purl":"pkg:cargo/mecmcp-auth@0.5.0"}]'
         '(.components[] | select(.name == "mecmcp-auth") | .version) = "0.5.0"'
     )
@@ -425,7 +425,7 @@ for validator in "${sbom_validators[@]}"; do
         require_logical_line "$pair" "$validator"
     done
     require_logical_line \
-        'and (tostring | contains("v0.9.0") | not)' \
+        'and (tostring | contains("v0.8.0") | not)' \
         "$validator"
     require_logical_line \
         'and (tostring | contains("70ac3d8fb5f27db3257d11aef28bd09587f085e1") | not)' \

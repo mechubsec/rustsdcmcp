@@ -393,7 +393,7 @@ jq -e '
             ["mecmcp-transport", "0.38.2"]
         ]
     )
-    and (tostring | contains("v0.9.0") | not)
+    and (tostring | contains("v0.8.0") | not)
     and (tostring | contains("70ac3d8fb5f27db3257d11aef28bd09587f085e1") | not)
 ' "$stage_dir/SBOM.cdx.json" >/dev/null || {
     # Only blame a nested checkout when the same name@version actually appears
