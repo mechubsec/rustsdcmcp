@@ -11,9 +11,13 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Added
+
+- `check_template_set_lines` checks template `set` lines against the Junos API catalog (`junos-catalog` v3.0.0) for the devices a template targets: unknown paths are rejected with nearest suggestions when all targets share one exact family and train, and only warned about otherwise. It is the hook for the template write tools (roadmap item 6); no tool calls it yet. Catalog data loads lazily, about 100 MB per family (#340).
+
 ### Changed
 
-- Bump mecmcp to 0.38.0. `ApprovalRecord` gains `plan_digest`; no change needed here. Not adopted: skills feature, `check_tool_descriptions`, cross-server plan approval. The approval state schema becomes 10 only on the first plan-bound approval.
+- Bump mecmcp to 0.38.1 (from 0.36.0). `ApprovalRecord` gains `plan_digest`; no change needed here. Not adopted: skills feature, `check_tool_descriptions`, cross-server plan approval. The approval state schema becomes 10 only on the first plan-bound approval.
 
 ## `v0.8.0` — 2026-11-30
 

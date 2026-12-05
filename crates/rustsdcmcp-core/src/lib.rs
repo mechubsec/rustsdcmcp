@@ -20,6 +20,7 @@ mod projection;
 mod redact;
 mod rule_layout;
 mod rule_write;
+mod template_check;
 
 pub use catalog::{ResourceKind, WritableResource};
 pub use change::{
@@ -81,3 +82,4 @@ pub use rule_write::{
     FirewallRuleValidationReport, FirewallRuleWriteOperation, SdcFirewallRuleTransaction,
     SdcPreparedFirewallRuleWrite,
 };
+pub use template_check::{TemplateTarget, check_template_set_lines};
