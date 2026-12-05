@@ -17,7 +17,7 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Changed
 
-- Bump mecmcp to 0.38.1 (from 0.36.0). `ApprovalRecord` gains `plan_digest`; no change needed here. Not adopted: skills feature, `check_tool_descriptions`, cross-server plan approval. The approval state schema becomes 10 only on the first plan-bound approval.
+- Bump mecmcp to 0.38.2 (from 0.36.0). `ApprovalRecord` gains `plan_digest`; no change needed here. Not adopted: skills feature, `check_tool_descriptions`, cross-server plan approval. The approval state schema becomes 10 only on the first plan-bound approval.
 
 ## `v0.8.0` — 2026-11-30
 
