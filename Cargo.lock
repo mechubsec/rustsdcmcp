@@ -246,7 +246,7 @@ checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cpufeatures",
- "rand_core 0.10.1",
+ "rand_core",
 ]
 
 [[package]]
@@ -352,15 +352,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8b2a41393f66f16b0823bb79094d54ac5fbd34ab292ddafb9a0456ac9f87d201"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "crossbeam-epoch"
-version = "0.9.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d6914041f254d6e9176c01941b21115dcfb7089e55135a35411081bd106ef3f"
-dependencies = [
- "crossbeam-utils",
 ]
 
 [[package]]
@@ -711,26 +702,14 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
-dependencies = [
- "cfg-if",
- "libc",
- "r-efi 5.3.0",
- "wasip2",
-]
-
-[[package]]
-name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
  "libc",
- "r-efi 6.0.0",
- "rand_core 0.10.1",
+ "r-efi",
+ "rand_core",
 ]
 
 [[package]]
@@ -766,18 +745,12 @@ checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
 
 [[package]]
 name = "hashbrown"
-version = "0.16.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
-dependencies = [
- "foldhash",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+dependencies = [
+ "foldhash",
+]
 
 [[package]]
 name = "heck"
@@ -1255,8 +1228,8 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mecmcp-audit"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1285,8 +1258,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-auth"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "arc-swap",
  "chrono",
@@ -1304,8 +1277,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-changeset"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -1329,8 +1302,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-redact"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "hmac",
  "quick-xml",
@@ -1342,8 +1315,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-runtime"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "anyhow",
  "clap",
@@ -1362,8 +1335,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-secret"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "rustix",
  "thiserror",
@@ -1372,8 +1345,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-server"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "http",
  "mecmcp-audit",
@@ -1389,8 +1362,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-transport"
-version = "0.36.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.36.0#8fb19706d784e609b70f5a3c8ef31f252892f3a4"
+version = "0.38.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.0#10272b03ea71c9d1b81001ee48dbe8607c43e0db"
 dependencies = [
  "axum",
  "axum-server",
@@ -1427,9 +1400,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metrics"
-version = "0.24.6"
+version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89550ee9f79e88fef3119de263694973a8adb26c21d75322164fb8c493039fe2"
+checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
 dependencies = [
  "portable-atomic",
  "rapidhash",
@@ -1437,11 +1410,11 @@ dependencies = [
 
 [[package]]
 name = "metrics-exporter-prometheus"
-version = "0.18.3"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1db0d8f1fc9e62caebd0319e11eaec5822b0186c171568f0480b46a0137f9108"
+checksum = "35b1bf7b78f45da08f1b25d6ca972ba8ea827ecb212ce84ea9356ccc0d34887f"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "evmap",
  "indexmap",
  "metrics",
@@ -1452,16 +1425,16 @@ dependencies = [
 
 [[package]]
 name = "metrics-util"
-version = "0.20.4"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96f8722f8562635f92f8ed992f26df0532266eb03d5202607c20c0d7e9745e13"
+checksum = "d79fb220b4d9d7f17069360c58dfcefa37cc9d1eb455b340de00551d14139d89"
 dependencies = [
- "crossbeam-epoch",
  "crossbeam-utils",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
+ "loom",
  "metrics",
  "quanta",
- "rand 0.9.5",
+ "rand",
  "rand_xoshiro",
  "rapidhash",
  "sketches-ddsketch",
@@ -1586,15 +1559,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ppv-lite86"
-version = "0.2.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
-dependencies = [
- "zerocopy",
-]
-
-[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1638,25 +1602,9 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
-version = "5.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
-
-[[package]]
-name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
-
-[[package]]
-name = "rand"
-version = "0.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
-dependencies = [
- "rand_chacha",
- "rand_core 0.9.5",
-]
 
 [[package]]
 name = "rand"
@@ -1666,26 +1614,7 @@ checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
- "rand_core 0.10.1",
-]
-
-[[package]]
-name = "rand_chacha"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
-dependencies = [
- "ppv-lite86",
- "rand_core 0.9.5",
-]
-
-[[package]]
-name = "rand_core"
-version = "0.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
-dependencies = [
- "getrandom 0.3.4",
+ "rand_core",
 ]
 
 [[package]]
@@ -1696,11 +1625,11 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rand_xoshiro"
-version = "0.7.0"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
+checksum = "905ba3ffb2d41441ed3382287a8c9d7cde1bdf49c33db808956e9f01ebb13436"
 dependencies = [
- "rand_core 0.9.5",
+ "rand_core",
 ]
 
 [[package]]
@@ -1841,7 +1770,7 @@ dependencies = [
  "pastey",
  "percent-encoding",
  "pin-project-lite",
- "rand 0.10.4",
+ "rand",
  "rmcp-macros",
  "schemars",
  "serde",
@@ -1985,7 +1914,7 @@ dependencies = [
  "mecmcp-server",
  "mecmcp-transport",
  "quote",
- "rand 0.10.4",
+ "rand",
  "reqwest",
  "rmcp",
  "rustix",
@@ -2279,9 +2208,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "sketches-ddsketch"
-version = "0.3.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c6f73aeb92d671e0cc4dca167e59b2deb6387c375391bc99ee743f326994a2b"
+checksum = "e53e2f8d4e9c692f23a90208fad6a64862f413e286d533f1f649f160e2d5caee"
 
 [[package]]
 name = "slab"
@@ -2792,15 +2721,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
-name = "wasip2"
-version = "1.0.4+wasi-0.2.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
-dependencies = [
- "wit-bindgen",
-]
-
-[[package]]
 name = "wasm-bindgen"
 version = "0.2.126"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3066,12 +2986,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 
 [[package]]
-name = "wit-bindgen"
-version = "0.57.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
-
-[[package]]
 name = "writeable"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3098,26 +3012,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "synstructure",
-]
-
-[[package]]
-name = "zerocopy"
-version = "0.8.55"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5a105cd7b140f6eeec8acff2ea38135d3cab283ada58540f629fe51e46696eb"
-dependencies = [
- "zerocopy-derive",
-]
-
-[[package]]
-name = "zerocopy-derive"
-version = "0.8.55"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fe976fb70c78cd64cccfe3a6fc142244e8a77b70959b30faf9d0ac37ee228eb"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

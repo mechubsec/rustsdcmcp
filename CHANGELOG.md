@@ -9,6 +9,12 @@ entries awaiting one coherent `mecmcp` release — **is cleared**. The `compat/`
 layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 `369f9bb` on the move to 0.8.0.
 
+## Unreleased
+
+### Changed
+
+- Bump mecmcp to 0.38.0. `ApprovalRecord` gains `plan_digest`; no change needed here. Not adopted: skills feature, `check_tool_descriptions`, cross-server plan approval. The approval state schema becomes 10 only on the first plan-bound approval.
+
 ## `v0.8.0` — 2026-11-30
 
 Project status moves from alpha to beta. The tool surface is unchanged at 81.
