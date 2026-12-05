@@ -383,14 +383,14 @@ jq -e '
             | [.name, .version]
         ] | sort)
         == [
-            ["mecmcp-audit", "0.36.0"],
-            ["mecmcp-auth", "0.36.0"],
-            ["mecmcp-changeset", "0.36.0"],
-            ["mecmcp-redact", "0.36.0"],
-            ["mecmcp-runtime", "0.36.0"],
-            ["mecmcp-secret", "0.36.0"],
-            ["mecmcp-server", "0.36.0"],
-            ["mecmcp-transport", "0.36.0"]
+            ["mecmcp-audit", "0.38.0"],
+            ["mecmcp-auth", "0.38.0"],
+            ["mecmcp-changeset", "0.38.0"],
+            ["mecmcp-redact", "0.38.0"],
+            ["mecmcp-runtime", "0.38.0"],
+            ["mecmcp-secret", "0.38.0"],
+            ["mecmcp-server", "0.38.0"],
+            ["mecmcp-transport", "0.38.0"]
         ]
     )
     and (tostring | contains("v0.8.0") | not)

@@ -650,14 +650,14 @@ fn validate_sbom_file(package_dir: &Path) -> Result<()> {
 
     // Check mecmcp-* components
     let expected_mecmcp_components = [
-        ("mecmcp-audit", "0.36.0"),
-        ("mecmcp-auth", "0.36.0"),
-        ("mecmcp-changeset", "0.36.0"),
-        ("mecmcp-redact", "0.36.0"),
-        ("mecmcp-runtime", "0.36.0"),
-        ("mecmcp-secret", "0.36.0"),
-        ("mecmcp-server", "0.36.0"),
-        ("mecmcp-transport", "0.36.0"),
+        ("mecmcp-audit", "0.38.0"),
+        ("mecmcp-auth", "0.38.0"),
+        ("mecmcp-changeset", "0.38.0"),
+        ("mecmcp-redact", "0.38.0"),
+        ("mecmcp-runtime", "0.38.0"),
+        ("mecmcp-secret", "0.38.0"),
+        ("mecmcp-server", "0.38.0"),
+        ("mecmcp-transport", "0.38.0"),
     ];
 
     let mut found_mecmcp: Vec<(String, String)> = Vec::new();
