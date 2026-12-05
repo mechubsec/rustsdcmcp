@@ -129,7 +129,7 @@ assert_exact_mecmcp_sbom_set() {
     local -a cases=(duplicate extra mixed-registry wrong-version)
     local -a mutations=(
         '.components += [.components[] | select(.name == "mecmcp-auth")]'
-        '.components += [{"name":"mecmcp-extra","version":"0.8.0"}]'
+        '.components += [{"name":"mecmcp-extra","version":"0.9.0"}]'
         '.components += [{"name":"mecmcp-auth","version":"0.5.0","purl":"pkg:cargo/mecmcp-auth@0.5.0"}]'
         '(.components[] | select(.name == "mecmcp-auth") | .version) = "0.5.0"'
     )
@@ -425,7 +425,7 @@ for validator in "${sbom_validators[@]}"; do
         require_logical_line "$pair" "$validator"
     done
     require_logical_line \
-        'and (tostring | contains("v0.8.0") | not)' \
+        'and (tostring | contains("v0.9.0") | not)' \
         "$validator"
     require_logical_line \
         'and (tostring | contains("70ac3d8fb5f27db3257d11aef28bd09587f085e1") | not)' \
@@ -444,7 +444,7 @@ assert_builder_preserves_unsafe_output_entries() {
     # the symlink/unexpected-entry checks it exists to cover.
     cat >"$fixture/Cargo.toml" <<'EOF'
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 EOF
     git -C "$fixture" init -q
     git -C "$fixture" config user.email packaging-test@example.invalid
@@ -452,7 +452,7 @@ EOF
     git -C "$fixture" add .gitignore scripts/build-package.sh Cargo.toml
     git -C "$fixture" commit -qm 'test fixture'
     commit=$(git -C "$fixture" rev-parse HEAD)
-    archive="$fixture/dist/$commit/rustsdcmcp_0.8.0.$(date -u -d "@$(git -C "$fixture" show -s --format=%ct HEAD)" +%Y%m%d).${commit:0:12}_amd64.tar.gz"
+    archive="$fixture/dist/$commit/rustsdcmcp_0.9.0.$(date -u -d "@$(git -C "$fixture" show -s --format=%ct HEAD)" +%Y%m%d).${commit:0:12}_amd64.tar.gz"
     checksum="${archive}.sha256"
     cat >"$fake_bin/trivy" <<'EOF'
 #!/usr/bin/env bash
@@ -504,7 +504,7 @@ systemd-analyze --root="$verification_root" verify /etc/systemd/system/rustsdcmc
 
 git_commit=$(git rev-parse HEAD)
 package_date=$(date -u -d "@$(git show -s --format=%ct HEAD)" +%Y%m%d)
-archive="dist/$git_commit/rustsdcmcp_0.8.0.${package_date}.${git_commit:0:12}_amd64.tar.gz"
+archive="dist/$git_commit/rustsdcmcp_0.9.0.${package_date}.${git_commit:0:12}_amd64.tar.gz"
 if [[ -f "$archive" ]]; then
     packaging/tests/package-smoke.sh "$archive"
 fi

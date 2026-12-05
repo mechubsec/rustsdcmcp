@@ -157,7 +157,7 @@ jq -e '
                 ["mecmcp-transport", "0.38.2"]
             ]
         )
-        and (tostring | contains("v0.8.0") | not)
+        and (tostring | contains("v0.9.0") | not)
         and (tostring | contains("70ac3d8fb5f27db3257d11aef28bd09587f085e1") | not)
     ' "$sbom" >/dev/null || {
         printf '%s\n' 'archive SBOM is not a CycloneDX JSON document' >&2
