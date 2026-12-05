@@ -27,6 +27,7 @@ mecmcp-changeset.workspace = true
 mecmcp-redact.workspace = true
 mecmcp-secret.workspace = true
 mecmcp-server.workspace = true
+junos-catalog.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
