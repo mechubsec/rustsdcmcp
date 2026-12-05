@@ -11,6 +11,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v0.9.0` — 2026-12-05
+
+The tool surface is unchanged at 81.
+
 ### Added
 
 - `check_template_set_lines` checks template `set` lines against the Junos API catalog (`junos-catalog` v3.0.0) for the devices a template targets: unknown paths are rejected with nearest suggestions when all targets share one exact family and train, and only warned about otherwise. It is the hook for the template write tools (roadmap item 6); no tool calls it yet. Catalog data loads lazily, about 100 MB per family (#340).
