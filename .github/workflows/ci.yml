@@ -167,7 +167,7 @@ jobs:
           build_info="$(tar -xOf "$archive" "${build_infos[0]}")"
           printf '%s\n' "$build_info" | grep -Fx 'release_status=release'
           printf '%s\n' "$build_info" | grep -Fx "git_commit=$SOURCE_SHA"
-          printf '%s\n' "$build_info" | awk -F= -v expected='mecmcp_ref=v0.38.2' '$1 == "mecmcp_ref" { count += 1; matches += ($0 == expected) } END { exit !(count == 1 && matches == 1) }'
+          printf '%s\n' "$build_info" | awk -F= -v expected='mecmcp_ref=v0.38.3' '$1 == "mecmcp_ref" { count += 1; matches += ($0 == expected) } END { exit !(count == 1 && matches == 1) }'
           printf '%s\n' "$build_info" | grep -E '^glibc_floor=[0-9]+(\.[0-9]+)+$'
           mapfile -t sboms < <(tar -tzf "$archive" | grep -E '/SBOM\.cdx\.json$')
           test "${#sboms[@]}" -eq 1
@@ -183,14 +183,14 @@ jobs:
                 | [.name, .version]
               ] | sort)
               == [
-                ["mecmcp-audit", "0.38.2"],
-                ["mecmcp-auth", "0.38.2"],
-                ["mecmcp-changeset", "0.38.2"],
-                ["mecmcp-redact", "0.38.2"],
-                ["mecmcp-runtime", "0.38.2"],
-                ["mecmcp-secret", "0.38.2"],
-                ["mecmcp-server", "0.38.2"],
-                ["mecmcp-transport", "0.38.2"]
+                ["mecmcp-audit", "0.38.3"],
+                ["mecmcp-auth", "0.38.3"],
+                ["mecmcp-changeset", "0.38.3"],
+                ["mecmcp-redact", "0.38.3"],
+                ["mecmcp-runtime", "0.38.3"],
+                ["mecmcp-secret", "0.38.3"],
+                ["mecmcp-server", "0.38.3"],
+                ["mecmcp-transport", "0.38.3"]
               ]
             )
             and (tostring | contains("v0.8.0") | not)
@@ -256,9 +256,9 @@ jobs:
       - name: Build image
         run: docker build --tag rustsdcmcp:ci .
       - name: Conformance
-        # mecmcp v0.38.2 (needs mecmcp#492: the manifest
+        # mecmcp v0.38.3 (needs mecmcp#492: the manifest
         # reader accepts the audit_hmac_flag key this repo sets).
-        uses: mechubsec/mecmcp/packaging/conformance@e975f81e77d701672ac6bfd6f8c513feb076b73b
+        uses: mechubsec/mecmcp/packaging/conformance@8427331ce5d9d88246c7e80b2847677f8903cdf2
         with:
           staging: staging
           manifest: staging/conformance.toml
