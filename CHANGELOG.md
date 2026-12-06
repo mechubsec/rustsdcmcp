@@ -11,6 +11,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Fixed
+
+- `get_sdc_firewall_rule` takes an optional `group_uuid` and reads a rule inside a rule group; before, SDC answered 500 "Rule does not belong to the specified group" (#349).
+
 ## `v0.9.0` — 2026-12-05
 
 The tool surface is unchanged at 81.

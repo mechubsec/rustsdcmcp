@@ -865,6 +865,9 @@ pub struct FirewallRuleArgs {
     pub policy_uuid: String,
     /// Scope: 'global' or 'zone'.
     pub scope: String,
+    /// Rule group UUID, when the rule lives inside a rule group. Omit for a rule directly in the policy.
+    #[serde(default)]
+    pub group_uuid: Option<String>,
     /// Rule UUID.
     pub rule_uuid: String,
 }
@@ -2019,7 +2022,7 @@ impl SdcHandler {
 
     #[tool(
         name = "get_sdc_firewall_rule",
-        description = "Get one firewall policy rule by UUID. Scope must be 'global' or 'zone'."
+        description = "Get one firewall policy rule by UUID. Scope must be 'global' or 'zone'. Pass group_uuid when the rule lives inside a rule group."
     )]
     async fn get_sdc_firewall_rule(
         &self,
@@ -2041,9 +2044,10 @@ impl SdcHandler {
         Ok(finish_redacted(
             audit,
             self.client
-                .get_firewall_rule(
+                .get_firewall_rule_at(
                     &args.policy_uuid,
                     &args.scope,
+                    args.group_uuid.as_deref(),
                     &args.rule_uuid,
                     &cancellation,
                 )
@@ -4261,6 +4265,25 @@ mod tests {
     use super::*;
     use mecmcp_auth::{ActorType, ScopeSet};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn firewall_rule_args_group_uuid_is_optional() {
+        let parsed: FirewallRuleArgs = serde_json::from_value(serde_json::json!({
+            "tenant": "t", "policy_uuid": "p", "scope": "global", "rule_uuid": "r"
+        }))
+        .expect("group_uuid must stay optional");
+        assert_eq!(parsed.group_uuid, None);
+        let parsed: FirewallRuleArgs = serde_json::from_value(serde_json::json!({
+            "tenant": "t", "policy_uuid": "p", "scope": "global",
+            "group_uuid": "g", "rule_uuid": "r"
+        }))
+        .expect("group_uuid accepted");
+        assert_eq!(parsed.group_uuid.as_deref(), Some("g"));
+        let schema = serde_json::to_value(schemars::schema_for!(FirewallRuleArgs)).expect("schema");
+        assert!(schema["properties"]["group_uuid"].is_object());
+        let required = schema["required"].as_array().expect("required list");
+        assert!(!required.iter().any(|name| name == "group_uuid"));
+    }
 
     #[test]
     fn known_tools_matches_the_registered_router_exactly() {
