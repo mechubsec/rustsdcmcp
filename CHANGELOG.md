@@ -11,6 +11,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Changed
+
+- Bump mecmcp to 0.38.3 (crates, CI and release workflow pins). BFD `| display xml` output is no longer masked by the redactor (mecmcp#678).
+
 ## `v0.9.1` — 2026-12-06
 
 The tool surface is unchanged at 81.
