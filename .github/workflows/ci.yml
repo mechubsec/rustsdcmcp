@@ -256,9 +256,9 @@ jobs:
       - name: Build image
         run: docker build --tag rustsdcmcp:ci .
       - name: Conformance
-        # mecmcp v0.30.1. It needs mecmcp#492, which teaches the manifest
-        # reader the audit_hmac_flag key this repo's conformance.toml sets.
-        uses: mechubsec/mecmcp/packaging/conformance@a791d1569154fd6d9bdd6b745bb92dc3afc0eecd
+        # mecmcp v0.38.2 (needs mecmcp#492: the manifest
+        # reader accepts the audit_hmac_flag key this repo sets).
+        uses: mechubsec/mecmcp/packaging/conformance@e975f81e77d701672ac6bfd6f8c513feb076b73b
         with:
           staging: staging
           manifest: staging/conformance.toml
