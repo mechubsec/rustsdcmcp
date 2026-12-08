@@ -11,6 +11,14 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v0.9.3` — 2026-12-07
+
+The tool surface is unchanged at 81.
+
+### Security
+
+- Bump serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). Lockfile-only.
+
 ## `v0.9.2` — 2026-12-06
 
 The tool surface is unchanged at 81.
