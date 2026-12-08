@@ -10,7 +10,7 @@
 
 # Source of libgcc-s1 only; the runtime is base-nossl, which lacks it. Keep it
 # ahead of the builder so the runtime stays the last FROM.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS libgcc
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS libgcc
 
 # Builder stage: Debian 13 slim with Rust 1.100
 # Pinned to the multi-arch image index digest resolved on 2026-11-22.
