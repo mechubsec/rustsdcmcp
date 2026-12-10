@@ -4,6 +4,9 @@
 //! rustsdcmcp still cares about even after migrating to mecmcp 0.7.0's
 //! upstream transport assembly.
 
+// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
+#![allow(deprecated)]
+
 use axum::http::{StatusCode, header};
 use mecmcp_auth::{KnownNames, NoGrant, ScopeSet, TokenStoreFile};
 use mecmcp_secret::OutboundSecret;

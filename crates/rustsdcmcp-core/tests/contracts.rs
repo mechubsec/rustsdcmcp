@@ -1,5 +1,8 @@
 //! Product contract tests against the pinned SDC OpenAPI shapes.
 
+// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
+#![allow(deprecated)]
+
 use mecmcp_secret::OutboundSecret;
 use rustsdcmcp_core::{
     AuthScheme, DeploymentStatus, DeviceDeploymentStatus, JobStatus, ListRequest, PolicyOperation,
