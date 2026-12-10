@@ -2790,6 +2790,8 @@ impl ChangeManager {
     }
 }
 
+// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
+#[allow(deprecated)]
 #[cfg(test)]
 mod tests {
     use super::*;

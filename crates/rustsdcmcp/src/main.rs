@@ -892,6 +892,7 @@ async fn main() -> Result<()> {
         "change-control configuration resolved"
     );
 
+    #[allow(deprecated)] // rustls ring provider; tracked in #360
     let provider = rustls::crypto::ring::default_provider();
     provider
         .clone()
@@ -934,6 +935,7 @@ async fn main() -> Result<()> {
                 run_id = %config.run_id,
                 "SSDF evidence pipeline enabled"
             );
+            #[allow(deprecated)] // rustls ring provider; tracked in #360
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let transport = Arc::new(
                 mecmcp_transport::evidence_transport::EvidenceHttpTransport::new(

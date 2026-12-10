@@ -14,6 +14,9 @@
 //! draft's required `_meta`) -> `initialize` (protocolVersion 2025-11-25) ->
 //! `notifications/initialized` -> `tools/list` with no `_meta` at all.
 
+// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
+#![allow(deprecated)]
+
 use rmcp::ServiceExt as _;
 use rustsdcmcp::{KNOWN_TOOLS, SdcHandler};
 use rustsdcmcp_core::{ChangeManager, SdcClient, SdcConfig};
