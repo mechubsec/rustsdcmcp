@@ -38,3 +38,8 @@ vulnerabilities:
       fail on this known advisory (RUSTSEC-2020-0071 / CVE-2020-26235). Scoped
       to the fixture's lock file only; the workspace Cargo.lock is still
       scanned for this and every other CVE.
+  - id: CVE-2026-136270
+    expired_at: 2026-12-23
+    statement: >-
+      Base image libc6 is not yet fixed upstream (fix is 2.41-12+deb13u6;
+      gcr.io/distroless/cc-debian13 has not shipped it). Re-check on expiry.

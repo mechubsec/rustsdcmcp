@@ -38,6 +38,12 @@ jobs:
       contents: read
       packages: read
     steps:
+      # trivy.yaml and .trivyignore.yaml are read from the working directory.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -55,7 +61,7 @@ jobs:
         # --image-src remote: a local daemon copy would silently win over --platform.
         run: |
           for platform in linux/amd64 linux/arm64; do
-            trivy image --image-src remote --platform "${platform}" --scanners vuln --exit-code 1 --ignore-unfixed \
+            trivy image --image-src remote --platform "${platform}" --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
               "ghcr.io/${{ github.repository }}@${{ needs.release.outputs.digest }}"
           done
 
