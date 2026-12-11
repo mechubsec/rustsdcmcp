@@ -11,6 +11,18 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v0.9.4` — 2026-12-11
+
+The tool surface is unchanged at 81.
+
+### Security
+
+- Bump serde past the yanked release; allow the deprecated rustls `ring` provider (rustls 0.23.48).
+
+### Changed
+
+- Dependency updates: Dependabot cargo-minor-patch group (#357), Dockerfile base images.
+
 ## `v0.9.3` — 2026-12-07
 
 The tool surface is unchanged at 81.
