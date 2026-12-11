@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "rustsdcmcp"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -1983,7 +1983,7 @@ dependencies = [
 
 [[package]]
 name = "rustsdcmcp-core"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "async-trait",
  "axum",
