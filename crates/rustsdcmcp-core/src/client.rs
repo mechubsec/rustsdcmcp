@@ -3013,8 +3013,6 @@ impl SdcError {
     }
 }
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#[allow(deprecated)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3044,7 +3042,7 @@ mod tests {
     }
 
     fn client(base_url: Url, max_response_bytes: usize) -> SdcClient {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         SdcClient::from_test_parts(
             base_url.as_str(),
             "test-secret".to_owned(),

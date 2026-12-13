@@ -11,6 +11,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Changed
+
+- TLS crypto provider switched from ring to aws-lc-rs; TLS now offers the X25519MLKEM768 hybrid post-quantum key exchange by default (#360).
+
 ## `v0.9.4` — 2026-12-11
 
 The tool surface is unchanged at 81.

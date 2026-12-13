@@ -377,7 +377,7 @@ fragment.
 `rustsdcmcp` loads one JSON tenant configuration through the shared runtime's
 `-f` option. It then:
 
-1. installs the `ring` rustls provider;
+1. installs the `aws-lc-rs` rustls provider;
 2. resolves the SDC credential from `credential_env`;
 3. builds an HTTPS-only client with redirects and environment proxies disabled;
 4. calls `GET /api/v2/tenant/tenant-id`;

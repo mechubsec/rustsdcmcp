@@ -2790,8 +2790,6 @@ impl ChangeManager {
     }
 }
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#[allow(deprecated)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2861,7 +2859,7 @@ mod tests {
         // `diff`, `validate`, and `commit` no longer revalidate, so `stage` is
         // the only place a persisted envelope is checked against its digest.
         // If that check ever weakens, a mutated preview reaches deployment.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -2897,7 +2895,7 @@ mod tests {
     async fn wrong_expected_preview_digest_names_the_right_field() {
         // Issue #52: when expected_preview_digest is wrong, the error must name
         // that field, not expected_digest.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -2960,7 +2958,7 @@ mod tests {
             )
             .with_state(calls.clone());
         let (base_url, server) = serve(app).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -3049,7 +3047,7 @@ mod tests {
     /// helper directly the way a future prepare implementation must.
     #[tokio::test]
     async fn oob_kinds_stay_planned_under_lab_mode_and_apply_refuses_them() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -3209,7 +3207,7 @@ mod tests {
             )
             .with_state(calls.clone());
         let (base_url, server) = serve(app).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -3313,7 +3311,7 @@ mod tests {
             )
             .with_state(calls.clone());
         let (base_url, server) = serve(app).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
 
@@ -3468,7 +3466,7 @@ mod tests {
         // `Failed` is not terminal in the coordinator, so a refused write must
         // be able to reach `Discarded`. Discard runs rollback first, and it is
         // only reachable pre-commit, so reporting success is accurate.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -3492,7 +3490,7 @@ mod tests {
 
     #[tokio::test]
     async fn object_write_stage_rejects_a_tampered_envelope() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -3526,7 +3524,7 @@ mod tests {
     async fn object_write_refuses_a_target_that_drifted_since_prepare() {
         // An object write has no SDC preview to bind, so this drift check is
         // what makes the approved digest meaningful at apply time.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/addresses/addr-1",
             get(|| async { Json(json!({"uuid": "addr-1", "name": "changed-by-someone-else"})) }),
@@ -3582,7 +3580,7 @@ mod tests {
     async fn a_validation_rejection_from_sdc_leaves_the_write_discardable() {
         // SDC answering 400 means nothing landed; the failed record must be
         // discardable so it cannot block later change sets.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/policies/firewall",
             post(|| async {
@@ -3629,7 +3627,7 @@ mod tests {
         // The recheck read itself can fail -- another actor deletes the target,
         // or the read errors transiently. Nothing was sent, so that must remain
         // discardable rather than stranding the tenant on a Failed record.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/addresses/addr-1",
             get(|| async { (axum::http::StatusCode::NOT_FOUND, Json(json!({}))) }),
@@ -3661,7 +3659,7 @@ mod tests {
     #[tokio::test]
     async fn object_write_validates_when_the_target_is_unchanged() {
         // Guards against the drift check above passing vacuously.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/addresses/addr-1",
             get(|| async { Json(json!({"uuid": "addr-1", "name": "as-prepared"})) }),
@@ -3694,7 +3692,7 @@ mod tests {
     /// projected (#55).
     #[tokio::test]
     async fn change_set_details_returns_the_staged_change_with_before_projected() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let state = json!({
             "items": [{"uuid": "lic-1", "name": "initial", "upstream_addition": "leak"}],
             "count": 1
@@ -3758,7 +3756,7 @@ mod tests {
     /// being detectable.
     #[tokio::test]
     async fn a_license_before_state_is_projected_to_the_caller_but_kept_raw_for_drift() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         // `upstream_addition` stands for a field SDC starts returning that no
         // allowlist knows about yet.
@@ -3831,7 +3829,7 @@ mod tests {
         // current state and binds it into the digest, so apply can detect drift.
         // The license_write.rs tests verify the transaction machinery given a
         // populated before; this tests that prepare actually populates it.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         // Stub the license listing endpoint to return initial state at prepare time
         let initial_state = Arc::new(std::sync::Mutex::new(json!({
@@ -3923,7 +3921,7 @@ mod tests {
     async fn certificate_delete_refuses_drift_through_full_prepare_path() {
         // DeleteCertificate is the sharp case: drift means deleting the wrong cert.
         // This must go through the real prepare path to prove it reads both lists.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let ca_state = Arc::new(std::sync::Mutex::new(json!({
             "items": [{"uuid": "ca-1", "name": "original-ca"}],
@@ -4032,7 +4030,7 @@ mod tests {
             .route("/api/v1/policies/preview", post(preview))
             .with_state(calls.clone());
         let (base_url, server) = serve(app).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -4078,7 +4076,7 @@ mod tests {
         // discard_operation is rollback's only caller, and it turns an Err into a
         // Failed or Indeterminate record. Indeterminate cannot be discarded again,
         // so erroring here makes a wedged operation permanently unrecoverable.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://sdc.invalid/",
             "test-secret".to_owned(),
@@ -4125,7 +4123,7 @@ mod tests {
             )
             .with_state(calls.clone());
         let (base_url, server) = serve(app).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -4177,7 +4175,7 @@ mod tests {
         // rule-group update could silently overwrite a change made after
         // approval. This must go through the real prepare path so it proves
         // prepare reads the live rule group rather than assuming Null.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let group_state = Arc::new(std::sync::Mutex::new(json!({
             "uuid": "group-1",
@@ -4306,7 +4304,7 @@ mod tests {
     }
 
     fn rule_manager(base_url: &Url) -> (ChangeManager, SdcClient) {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -4742,7 +4740,7 @@ mod tests {
 
     /// Two-person manager: lab mode off, so every write needs a second human.
     fn ips_manager(base_url: &Url) -> (ChangeManager, SdcClient) {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
             SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -5212,7 +5210,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_rule_referencing_a_missing_signature_is_refused_at_prepare() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let seen: Seen = Arc::default();
         let log = seen.clone();
         let app =
@@ -5582,7 +5580,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_exempt_rule_with_a_missing_profile_signature_or_pairing_is_refused_at_prepare() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let seen: Seen = Arc::default();
         let log = seen.clone();
         let app =
@@ -5940,7 +5938,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_planned_ips_write_can_be_released_because_nothing_was_written() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -5962,7 +5960,7 @@ mod tests {
 
     #[tokio::test]
     async fn ips_write_stage_rejects_a_tampered_or_unapproved_envelope() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(
             "https://example.invalid/",
             "test-secret".to_owned(),
@@ -6072,7 +6070,7 @@ mod tests {
     async fn a_failed_ips_pre_write_recheck_is_still_discardable() {
         // The target vanished between approval and commit: the recheck read
         // fails, nothing is sent, and the record must stay discardable.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/ips_signatures/sig-1",
             get(|| async { (axum::http::StatusCode::NOT_FOUND, Json(json!({}))) }),
