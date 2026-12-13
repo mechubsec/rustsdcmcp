@@ -15,6 +15,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 - TLS crypto provider switched from ring to aws-lc-rs; TLS now offers the X25519MLKEM768 hybrid post-quantum key exchange by default (#360).
 
+### Documentation
+
+- README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent).
+
 ## `v0.9.4` — 2026-12-11
 
 The tool surface is unchanged at 81.
