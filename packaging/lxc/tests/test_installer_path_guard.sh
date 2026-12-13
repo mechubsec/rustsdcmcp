@@ -43,11 +43,11 @@ chmod +x "$FAKE_PACKAGE/bin/rustsdcmcp" "$FAKE_PACKAGE/packaging/lxc/install.sh"
 binary_sha256=$(sha256sum "$FAKE_PACKAGE/bin/rustsdcmcp" | cut -d' ' -f1)
 cat >"$FAKE_PACKAGE/BUILD-INFO" <<EOF
 release_status=release
-version=0.9.4
+version=0.10.0
 git_commit=$(printf '%040d' 0)
 source_date_epoch=1700000000
 target=x86_64-unknown-linux-gnu
-mecmcp_ref=v0.38.3
+mecmcp_ref=v0.39.0
 glibc_floor=2.31
 rustc=unknown (fixture)
 binary_sha256=$binary_sha256
