@@ -11,12 +11,18 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v0.10.0` — 2026-12-13
+
+The tool surface is unchanged at 81.
+
 ### Changed
 
+- Bump mecmcp to 0.39.0 (crates, CI and release workflow pins): russh 0.66, key-rsa, aws-lc-rs.
 - TLS crypto provider switched from ring to aws-lc-rs; TLS now offers the X25519MLKEM768 hybrid post-quantum key exchange by default (#360).
 
 ### Documentation
 
+- README: fix the release asset name and the token file path (`/var/lib/rustsdcmcp/tokens.json`) (#367).
 - README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent).
 
 ## `v0.9.4` — 2026-12-11
