@@ -4,9 +4,6 @@
 //! rustsdcmcp still cares about even after migrating to mecmcp 0.7.0's
 //! upstream transport assembly.
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#![allow(deprecated)]
-
 use axum::http::{StatusCode, header};
 use mecmcp_auth::{KnownNames, NoGrant, ScopeSet, TokenStoreFile};
 use mecmcp_secret::OutboundSecret;
@@ -37,7 +34,7 @@ impl TestServer {
         allowed_origins: Vec<String>,
         token_store: Option<Arc<TokenStoreFile<NoGrant>>>,
     ) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let config: SdcConfig = serde_json::from_value(serde_json::json!({
             "version": 1,
             "tenant": "test",
@@ -213,7 +210,7 @@ async fn readyz_responds_ok_without_auth() {
 /// Router requires bearer token when authentication is configured.
 #[tokio::test]
 async fn router_requires_bearer() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let dir = tempfile::tempdir().expect("tempdir");
     let token_path = dir.path().join("tokens.json");
 
@@ -249,7 +246,7 @@ async fn router_requires_bearer() {
 /// Router rejects bodies over the configured limit before dispatch to rmcp.
 #[tokio::test]
 async fn router_rejects_body_over_limit_before_rmcp_dispatch() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let dir = tempfile::tempdir().expect("tempdir");
     let token_path = dir.path().join("tokens.json");
 
@@ -272,7 +269,7 @@ async fn router_rejects_body_over_limit_before_rmcp_dispatch() {
 
     // Start a server with a body limit
     let handler = {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let config: SdcConfig = serde_json::from_value(serde_json::json!({
             "version": 1,
             "tenant": "test",
@@ -355,7 +352,7 @@ async fn router_rejects_body_over_limit_before_rmcp_dispatch() {
 /// admitting everything.
 #[tokio::test]
 async fn out_of_scope_tenant_is_refused() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let dir = tempfile::tempdir().expect("tempdir");
     let token_path = dir.path().join("tokens.json");
 
@@ -411,7 +408,7 @@ async fn out_of_scope_tenant_is_refused() {
 /// bind with and without it, and asserting the expected refusal or success.
 #[tokio::test]
 async fn allow_insecure_bind_is_wired() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let dir = tempfile::tempdir().expect("tempdir");
     let token_path = dir.path().join("tokens.json");
 

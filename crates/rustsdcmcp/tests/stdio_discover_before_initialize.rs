@@ -14,9 +14,6 @@
 //! draft's required `_meta`) -> `initialize` (protocolVersion 2025-11-25) ->
 //! `notifications/initialized` -> `tools/list` with no `_meta` at all.
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#![allow(deprecated)]
-
 use rmcp::ServiceExt as _;
 use rustsdcmcp::{KNOWN_TOOLS, SdcHandler};
 use rustsdcmcp_core::{ChangeManager, SdcClient, SdcConfig};
@@ -45,7 +42,7 @@ async fn read_line(reader: &mut (impl AsyncBufRead + Unpin)) -> Value {
 }
 
 fn test_handler() -> SdcHandler {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config: SdcConfig = serde_json::from_value(json!({
         "version": 1,
         "tenant": "test",

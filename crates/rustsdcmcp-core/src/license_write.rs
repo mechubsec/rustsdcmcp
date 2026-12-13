@@ -654,8 +654,6 @@ impl LicenseApplyResult {
     }
 }
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#[allow(deprecated)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -805,7 +803,7 @@ mod tests {
     async fn license_write_refuses_a_target_that_drifted_since_prepare() {
         // A license write has no SDC preview to bind, so this drift check is
         // what makes the approved digest meaningful at apply time.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
             "/api/v1/devices/device-123/licenses",
             get(|| async {
@@ -868,7 +866,7 @@ mod tests {
     #[tokio::test]
     async fn license_write_validates_when_the_target_is_unchanged() {
         // Guards against the drift check above passing vacuously.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let before_state = json!({
             "items": [{"uuid": "lic-1", "name": "existing"}],
             "count": 1

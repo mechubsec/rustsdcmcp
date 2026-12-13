@@ -4260,8 +4260,6 @@ impl ServerHandler for SdcHandler {
     }
 }
 
-// rustls 0.23.48 deprecates the ring provider; tracked in #360 (aws-lc-rs switch).
-#[allow(deprecated)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5052,7 +5050,7 @@ mod tests {
         route: &'static str,
         body: Value,
     ) -> (SdcHandler, tokio::task::JoinHandle<()>) {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind test listener");
