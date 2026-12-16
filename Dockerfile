@@ -10,7 +10,7 @@
 
 # Source of libgcc-s1 only; the runtime is base-nossl, which lacks it. Keep it
 # ahead of the builder so the runtime stays the last FROM.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS libgcc
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS libgcc
 
 # Builder stage: Debian 13 slim with Rust 1.100
 # Pinned to the multi-arch image index digest resolved on 2026-11-22.
@@ -57,7 +57,7 @@ RUN triplet="$(gcc -dumpmachine | sed 's/-pc-/-/')" && \
 # Runtime stage: distroless base-nossl (no libssl3t64/libcrypto: the binary is
 # rustls-only, and libssl3t64 carries unfixed CVE-2026-124709)
 # Pinned to the multi-arch image index digest resolved on 2026-11-22.
-FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:4006ac92504be607b70de01d1f64f38288c69fcd8faa820f6d3aed266ea32ac5
+FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b
 
 # Run as nonroot user (UID 65532)
 USER 65532:65532
