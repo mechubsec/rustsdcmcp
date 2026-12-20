@@ -11,6 +11,17 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v1.0.0` — 2026-12-20
+
+The tool surface is unchanged at 81.
+
+First stable release. Project maturity moves from beta to stable, and the public MCP tool schemas, bearer-token scopes and tool annotations are now under semver: breaking changes to any of them require a major version bump.
+
+### Changed
+
+- Maturity: beta → stable (README status badge updated).
+- No tool behaviour changes from v0.10.1: nothing has merged since that release, so this is a version bump and documentation change only.
+
 ## `v0.10.1` — 2026-12-20
 
 The tool surface is unchanged at 81.
