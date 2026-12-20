@@ -35,7 +35,7 @@ I/O therefore protect the management plane rather than merely decorate it.
 
 ## Current status
 
-`rustsdcmcp` exposes **81 MCP tools** (v0.10.0 and `main`; v0.9.4, v0.9.3, v0.9.2, v0.9.1, v0.9.0, v0.8.0, v0.7.2, v0.7.1 and v0.7.0 shipped 81; v0.6.0 shipped 80; v0.3.1 shipped 78; v0.2.0 shipped 74): 60 bounded read
+`rustsdcmcp` exposes **81 MCP tools** (v0.10.1 and `main`; v0.10.0, v0.9.4, v0.9.3, v0.9.2, v0.9.1, v0.9.0, v0.8.0, v0.7.2, v0.7.1 and v0.7.0 shipped 81; v0.6.0 shipped 80; v0.3.1 shipped 78; v0.2.0 shipped 74): 60 bounded read
 tools and 21 change-control tools. The surface
 covers the part of the SDC API that manages SRX devices and their policy; the
 rest of the product's API is deliberately out of scope.
@@ -82,13 +82,13 @@ Observed response shapes and the remaining endpoint questions are tracked in
 
 ## Download
 
-The current release, [`v0.10.0`](https://github.com/mechubsec/rustsdcmcp/releases/tag/v0.10.0),
+The current release, [`v0.10.1`](https://github.com/mechubsec/rustsdcmcp/releases/tag/v0.10.1),
 attaches a checksummed, cosign-signed LXC install tarball
 (`rustsdcmcp_<version>.<build-date>.<commit>_amd64.tar.gz`) as a release asset. Download and verify it,
 or build from approved source below.
 
 A `linux/amd64` container image is published for that tag to
-`ghcr.io/mechubsec/rustsdcmcp:0.10.0` and is publicly pullable with no
+`ghcr.io/mechubsec/rustsdcmcp:0.10.1` and is publicly pullable with no
 authentication.
 
 ## Install with your agent
@@ -113,7 +113,7 @@ intend to ship before building, testing, or packaging — the release tag is the
 usual choice:
 
 ```console
-approved_commit=$(git rev-parse v0.10.0^{commit})
+approved_commit=$(git rev-parse v0.10.1^{commit})
 git checkout --detach "$approved_commit"
 test "$(git rev-parse HEAD)" = "$approved_commit"
 cargo build --release --locked
@@ -186,7 +186,7 @@ Prerequisites:
   `api.sdcloud.juniperclouds.net`.
 - Root or equivalent operator access inside the LXC.
 
-Download the signed `v0.10.0` release tarball (or build one from approved
+Download the signed `v0.10.1` release tarball (or build one from approved
 source — see [Build from approved source](#build-from-approved-source) above)
 and install the verified package:
 
