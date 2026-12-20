@@ -11,6 +11,15 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v0.10.1` — 2026-12-20
+
+The tool surface is unchanged at 81.
+
+### Changed
+
+- Bump `junos-catalog` to v3.2.1 (via v3.2.0), which carries the rustjunosmcp #771 write-check fix: keyword-less `as-number`, `ipaddr`, `pool-name` and `source` values are now accepted. This server reaches the catalog only through `check_template_set_lines` (no tool calls it yet), so no tool behaviour changes (#372, #373).
+- Dependabot: cargo-minor-patch group (#371) and distroless `cc-debian13` / `base-nossl-debian13` base image bumps (#369, #370).
+
 ## `v0.10.0` — 2026-12-13
 
 The tool surface is unchanged at 81.
