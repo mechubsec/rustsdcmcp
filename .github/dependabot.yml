@@ -8,6 +8,12 @@ updates:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
+    # Dependabot's default 3-day cooldown hides a junos-catalog tag that was
+    # bumped by hand on release day. It then "updates" to the older tag, which
+    # cargo refuses against the version requirement, failing the run.
+    cooldown:
+      exclude:
+        - "junos-catalog"
     # The mecmcp crates are pinned by git tag and moved by hand in a
     # chore/mecmcp-<version> PR. Dependabot advances the git ref past the tag,
     # which cargo then refuses ("failed to select a version for the requirement
