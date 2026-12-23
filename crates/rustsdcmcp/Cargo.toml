@@ -36,6 +36,7 @@ mecmcp-transport.workspace = true
 [dev-dependencies]
 # Shared refusal fixtures; test-only, never in the normal dependency graph.
 mecmcp-runtime = { workspace = true, features = ["test-util"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest.workspace = true
 tempfile = "3"
 syn = { version = "3", features = ["full"] }
