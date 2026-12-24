@@ -21,6 +21,16 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 - Dependency: mecmcp v0.39.0 -> v0.41.0.
 
+### Security
+
+- Policy deploys now go to the devices that were previewed and approved, and no others.
+  Apply used to send only the policy ID to the batch deploy endpoint, which deploys a
+  policy to every device assigned to it. It now sends the approved deploy and undeploy
+  targets to `POST /api/v1/policies/selective_deploy` and polls the selective-deploy job.
+- A change set prepared by an earlier version holds a request with no targets. Apply now
+  refuses it with an error telling the operator to prepare the deployment again. Nothing
+  is sent.
+
 ## `v1.0.0` — 2026-12-20
 
 The tool surface is unchanged at 81.

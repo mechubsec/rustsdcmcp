@@ -2266,6 +2266,21 @@ impl SdcClient {
         .await
     }
 
+    /// Read a selective-deploy job without polling.
+    pub async fn selective_deploy_status(
+        &self,
+        deploy_id: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<JobStatus, SdcError> {
+        validate_atom("deploy_id", deploy_id)?;
+        self.get(
+            &["api", "v1", "policies", "selective_deploy", deploy_id],
+            &[],
+            cancellation,
+        )
+        .await
+    }
+
     /// Fetch one per-device preview result in XML format.
     pub async fn preview_device_result(
         &self,
@@ -2312,6 +2327,8 @@ impl SdcClient {
     ) -> Result<SdcPreparedChange, SdcError> {
         validate_policy_operations(&policies)?;
         let preview_request = PreviewRequest { policies };
+        let deploy_request = DeployRequest::from(&preview_request);
+        deploy_request.validate()?;
         let response: PreviewResponse = self
             .post(
                 &["api", "v1", "policies", "preview"],
@@ -2338,7 +2355,6 @@ impl SdcClient {
         }
 
         let targets = prepared_targets(&preview_request)?;
-        let deploy_request = DeployRequest::from(&preview_request);
         let preview = serde_json::json!({
             "preview_request": preview_request,
             "status": status,
@@ -2353,20 +2369,29 @@ impl SdcClient {
         .map_err(|error| SdcError::PreparedChange(error.to_string()))
     }
 
-    /// Submit an exact prepared deploy request and resolve its documented job.
+    /// Submit an exact prepared request to `POST /api/v1/policies/selective_deploy`
+    /// and resolve its documented job.
+    ///
+    /// The batch `/policies/deploy` endpoint is never used: the pinned spec has it
+    /// deploy each policy to every device assigned to it, not to the approved targets.
     pub async fn deploy_prepared(
         &self,
         request: &DeployRequest,
         cancellation: &CancellationToken,
     ) -> Result<(String, JobStatus), SdcError> {
+        request.validate()?;
         let response: DeployResponse = self
-            .post(&["api", "v1", "policies", "deploy"], request, cancellation)
+            .post(
+                &["api", "v1", "policies", "selective_deploy"],
+                request,
+                cancellation,
+            )
             .await?;
-        validate_atom("deploy_id", &response.deploy_id)?;
+        validate_atom("deploy_id", &response.selective_deploy_id)?;
         let status = self
-            .poll_job(JobKind::Deploy, &response.deploy_id, cancellation)
+            .poll_job(JobKind::Deploy, &response.selective_deploy_id, cancellation)
             .await?;
-        Ok((response.deploy_id, status))
+        Ok((response.selective_deploy_id, status))
     }
 
     async fn poll_job(
@@ -2381,7 +2406,7 @@ impl SdcClient {
             let probe = async {
                 match kind {
                     JobKind::Preview => self.preview_status(job_id, cancellation).await,
-                    JobKind::Deploy => self.deploy_status(job_id, cancellation).await,
+                    JobKind::Deploy => self.selective_deploy_status(job_id, cancellation).await,
                     JobKind::InstallLicense => {
                         self.install_license_status(job_id, cancellation).await
                     }

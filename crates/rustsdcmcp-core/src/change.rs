@@ -3,8 +3,8 @@
 use crate::{
     DeployRequest, IpsApplyResult, IpsBatchPrepareResult, IpsPrepareResult, IpsRuleBatchWrite,
     IpsWriteAction, IpsWriteFamily, JobStatus, NatValidationReport, NatWriteOperation,
-    ObjectValidationReport, ObjectWriteAction, PolicyOperation, SdcClient, SdcError,
-    SdcIpsTransaction, SdcNatTransaction, SdcObjectTransaction, SdcPreparedChange,
+    ObjectValidationReport, ObjectWriteAction, PolicyOperation, PreviewRequest, SdcClient,
+    SdcError, SdcIpsTransaction, SdcNatTransaction, SdcObjectTransaction, SdcPreparedChange,
     SdcPreparedIpsWrite, SdcPreparedNatWrite, SdcPreparedObjectWrite, WritableResource,
 };
 use async_trait::async_trait;
@@ -122,6 +122,31 @@ pub struct ValidationReport {
     pub status: crate::DeploymentStatus,
 }
 
+/// The request apply will send, refused unless it is exact.
+///
+/// It must be the previewed request and must name its targets. A change set
+/// stored by an older version holds a request without targets, which the batch
+/// endpoint it was written for would deploy to every assigned device.
+fn checked_deploy_request(prepared: &SdcPreparedChange) -> Result<DeployRequest, SdcError> {
+    let request: DeployRequest = serde_json::from_value(prepared.request().clone())
+        .map_err(|_| SdcError::PreparedChange("deploy request is invalid".to_owned()))?;
+    request.validate()?;
+    let previewed: PreviewRequest = serde_json::from_value(
+        prepared
+            .preview()
+            .get("preview_request")
+            .cloned()
+            .unwrap_or(Value::Null),
+    )
+    .map_err(|_| SdcError::PreparedChange("preview artifact has no request".to_owned()))?;
+    if request != DeployRequest::from(&previewed) {
+        return Err(SdcError::PreparedChange(
+            "deploy request does not match the previewed request".to_owned(),
+        ));
+    }
+    Ok(request)
+}
+
 /// SDC implementation of the shared transaction contract.
 #[derive(Clone)]
 pub struct SdcTransaction {
@@ -182,6 +207,7 @@ impl DeviceTransaction for SdcTransaction {
                 "expected_preview_digest does not match the prepared change".to_owned(),
             ));
         }
+        checked_deploy_request(prepared)?;
         Ok(prepared.clone())
     }
 
@@ -222,11 +248,8 @@ impl DeviceTransaction for SdcTransaction {
                 "SDC does not support confirmed deployment",
             ));
         }
-        // Validated in `stage`; see the note there. The deploy request itself is
-        // bound by the change-set digest that approval checked, not by the
-        // preview digest, so revalidating here would not cover it either.
-        let request: DeployRequest = serde_json::from_value(staged.request().clone())
-            .map_err(|_| SdcError::PreparedChange("deploy request is invalid".to_owned()))?;
+        // Validated in `stage`; see the note there.
+        let request = checked_deploy_request(staged)?;
         match self
             .client
             .deploy_prepared(&request, &self.cancellation)
@@ -2714,6 +2737,20 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<ApplyResult, SdcError> {
+        // Refuse a pre-upgrade change set before the coordinator records an
+        // operation for it: nothing was started, so nothing needs resolving.
+        let stored = self
+            .coordinator
+            .change_set(&change_set_id, &self.tenant)
+            .await
+            .map_err(|error| SdcError::ChangeControl(error.to_string()))?;
+        if let Some(prepared) = stored
+            .actions
+            .first()
+            .and_then(|action| serde_json::from_value::<SdcPreparedChange>(action.clone()).ok())
+        {
+            checked_deploy_request(&prepared)?;
+        }
         let transaction = SdcTransaction::new(
             self.client.clone(),
             expected_preview_digest.clone(),
@@ -2807,6 +2844,10 @@ mod tests {
     struct Calls {
         previews: AtomicUsize,
         deploys: AtomicUsize,
+        /// Hits on the batch `/policies/deploy` endpoint, which deploys to every
+        /// device assigned to a policy and must never be used.
+        batch_deploys: AtomicUsize,
+        deploy_bodies: std::sync::Mutex<Vec<Value>>,
     }
 
     async fn preview(State(calls): State<Arc<Calls>>, Json(body): Json<Value>) -> Json<Value> {
@@ -2821,11 +2862,13 @@ mod tests {
 
     async fn deploy(State(calls): State<Arc<Calls>>, Json(body): Json<Value>) -> Json<Value> {
         calls.deploys.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(
-            body,
-            json!({"policies": [{"policy_id": "policy-1", "policy_type": "FIREWALL"}]})
-        );
-        Json(json!({"deploy_id": "deploy-1"}))
+        calls.deploy_bodies.lock().expect("bodies").push(body);
+        Json(json!({"selective_deploy_id": "deploy-1"}))
+    }
+
+    async fn batch_deploy(State(calls): State<Arc<Calls>>) -> Json<Value> {
+        calls.batch_deploys.fetch_add(1, Ordering::SeqCst);
+        Json(json!({"deploy_id": "batch-1"}))
     }
 
     async fn serve(app: Router) -> (Url, tokio::task::JoinHandle<()>) {
@@ -2844,11 +2887,24 @@ mod tests {
         )
     }
 
+    /// The one request the fixtures preview, approve and deploy.
+    fn approved_request() -> Value {
+        json!({"policies": [{
+            "policy_id": "policy-1",
+            "policy_type": "FIREWALL",
+            "deploy_targets": [{"target_id": "device-1", "target_type": "DEVICE"}],
+            "undeploy_targets": []
+        }]})
+    }
+
     fn prepared_fixture() -> SdcPreparedChange {
         SdcPreparedChange::new(
             vec![crate::SdcPreparedTarget::new("device", "device-1").expect("target")],
-            json!({"policies": [{"policy_id": "policy-1", "policy_type": "FIREWALL"}]}),
-            json!({"status": {"status": "COMPLETED", "device_deployment_status": [], "message": ""}}),
+            approved_request(),
+            json!({
+                "preview_request": approved_request(),
+                "status": {"status": "COMPLETED", "device_deployment_status": [], "message": ""}
+            }),
             "preview-1".to_owned(),
         )
         .expect("prepared change")
@@ -2944,9 +3000,10 @@ mod tests {
                     }))
                 }),
             )
-            .route("/api/v1/policies/deploy", post(deploy))
+            .route("/api/v1/policies/deploy", post(batch_deploy))
+            .route("/api/v1/policies/selective_deploy", post(deploy))
             .route(
-                "/api/v1/policies/deploy/{id}",
+                "/api/v1/policies/selective_deploy/{id}",
                 get(|| async {
                     Json(json!({
                         "deploy_id": "deploy-1",
@@ -3193,9 +3250,10 @@ mod tests {
                     }))
                 }),
             )
-            .route("/api/v1/policies/deploy", post(deploy))
+            .route("/api/v1/policies/deploy", post(batch_deploy))
+            .route("/api/v1/policies/selective_deploy", post(deploy))
             .route(
-                "/api/v1/policies/deploy/{id}",
+                "/api/v1/policies/selective_deploy/{id}",
                 get(|| async {
                     Json(json!({
                         "deploy_id": "deploy-1",
@@ -3288,6 +3346,202 @@ mod tests {
             }
         ));
         assert_eq!(calls.deploys.load(Ordering::SeqCst), 1);
+        server.abort();
+    }
+
+    fn lab_manager(base_url: &Url) -> ChangeManager {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let client =
+            SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
+        ChangeManager::load(
+            client,
+            "tenant-a",
+            base_url.to_string(),
+            None,
+            Duration::from_secs(60),
+            true,
+            None,
+            None,
+        )
+        .expect("change manager")
+    }
+
+    fn deploy_app(calls: Arc<Calls>) -> Router {
+        Router::new()
+            .route("/api/v1/policies/preview", post(preview))
+            .route(
+                "/api/v1/policies/preview/{id}",
+                get(|| async {
+                    Json(json!({
+                        "preview_id": "preview-1",
+                        "status": "COMPLETED",
+                        "device_deployment_status": [],
+                        "message": ""
+                    }))
+                }),
+            )
+            .route("/api/v1/policies/deploy", post(batch_deploy))
+            .route(
+                "/api/v1/policies/deploy/{id}",
+                get(|| async {
+                    Json(json!({"status": "COMPLETED", "device_deployment_status": []}))
+                }),
+            )
+            .route("/api/v1/policies/selective_deploy", post(deploy))
+            .route(
+                "/api/v1/policies/selective_deploy/{id}",
+                get(|| async {
+                    Json(json!({
+                        "status": "COMPLETED",
+                        "device_deployment_status": [],
+                        "message": ""
+                    }))
+                }),
+            )
+            .with_state(calls)
+    }
+
+    /// A policy assigned to many devices is deployed to the one device that was
+    /// previewed and approved. The pinned spec has the batch endpoint deploy to
+    /// every assigned device, so that endpoint must not be used at all.
+    #[tokio::test]
+    async fn deploy_sends_exactly_the_approved_targets_to_selective_deploy() {
+        let calls = Arc::new(Calls::default());
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        // Assume policy-1 is also assigned to device-2 and device-3 in SDC: the
+        // request below must still name only device-1.
+        let prepared = manager
+            .prepare(
+                "alice".to_owned(),
+                vec![PolicyOperation {
+                    policy_id: "policy-1".to_owned(),
+                    policy_type: PolicyType::Firewall,
+                    deploy_targets: vec![Target::device("device-1")],
+                    undeploy_targets: Vec::new(),
+                }],
+                &cancellation,
+            )
+            .await
+            .expect("prepare");
+        manager
+            .apply(
+                prepared.change_set.change_set_id,
+                "alice".to_owned(),
+                prepared.change_set.digest,
+                prepared.prepared_change.preview_digest().to_owned(),
+                &Attribution::stdio(),
+                &cancellation,
+            )
+            .await
+            .expect("apply");
+
+        assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            *calls.deploy_bodies.lock().expect("bodies"),
+            vec![approved_request()],
+            "the body must be the previewed request, nothing wider"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn undeploy_targets_are_sent_and_unassign_is_never_requested() {
+        let calls = Arc::new(Calls::default());
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = manager
+            .prepare(
+                "alice".to_owned(),
+                vec![PolicyOperation {
+                    policy_id: "policy-1".to_owned(),
+                    policy_type: PolicyType::Firewall,
+                    deploy_targets: vec![Target::device("device-1")],
+                    undeploy_targets: vec![Target::device("device-7")],
+                }],
+                &cancellation,
+            )
+            .await
+            .expect("prepare");
+        manager
+            .apply(
+                prepared.change_set.change_set_id,
+                "alice".to_owned(),
+                prepared.change_set.digest,
+                prepared.prepared_change.preview_digest().to_owned(),
+                &Attribution::stdio(),
+                &cancellation,
+            )
+            .await
+            .expect("apply");
+
+        assert_eq!(
+            *calls.deploy_bodies.lock().expect("bodies"),
+            vec![json!({"policies": [{
+                "policy_id": "policy-1",
+                "policy_type": "FIREWALL",
+                "deploy_targets": [{"target_id": "device-1", "target_type": "DEVICE"}],
+                "undeploy_targets": [{"target_id": "device-7", "target_type": "DEVICE"}]
+            }]})]
+        );
+        server.abort();
+    }
+
+    /// A change set approved before the upgrade holds a request that names only
+    /// the policy. It is refused, not deployed to every assigned device.
+    #[tokio::test]
+    async fn a_change_set_in_the_old_request_format_is_refused_and_sends_nothing() {
+        let calls = Arc::new(Calls::default());
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let old = SdcPreparedChange::new(
+            vec![crate::SdcPreparedTarget::new("device", "device-1").expect("target")],
+            json!({"policies": [{"policy_id": "policy-1", "policy_type": "FIREWALL"}]}),
+            json!({
+                "preview_request": approved_request(),
+                "status": {"status": "COMPLETED", "device_deployment_status": [], "message": ""}
+            }),
+            "preview-1".to_owned(),
+        )
+        .expect("old-format prepared change");
+        let change_set = manager
+            .coordinator
+            .create_change_set(
+                "tenant-a".to_owned(),
+                vec![old.clone()],
+                "alice".to_owned(),
+                old.preview_digest().to_owned(),
+                manager.policy_signature.clone(),
+                None,
+            )
+            .await
+            .expect("stored change set");
+        let change_set = manager
+            .waive_if_lab_mode(change_set, "alice", ChangeKind::PolicyDeploy)
+            .await
+            .expect("approved");
+
+        let error = manager
+            .apply(
+                change_set.change_set_id,
+                "alice".to_owned(),
+                change_set.digest,
+                old.preview_digest().to_owned(),
+                &Attribution::stdio(),
+                &cancellation,
+            )
+            .await
+            .expect_err("an old-format change set must be refused");
+
+        assert!(
+            error.to_string().contains("Prepare the deployment again"),
+            "{error}"
+        );
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+        assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
         server.abort();
     }
 
