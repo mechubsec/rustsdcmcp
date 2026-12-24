@@ -210,11 +210,18 @@ fn deploy_outcome(request: &DeployRequest, deploy_id: &str, status: &JobStatus) 
         };
     }
     let problems = crate::client::summarize(&problems);
+    let failed =
+        |device: &crate::DeviceStatusEntry| device.status == crate::DeviceDeploymentStatus::Failed;
     let every_device_failed = status.status == crate::DeploymentStatus::Failed
-        && status
-            .device_deployment_status
+        && status.device_deployment_status.iter().all(failed)
+        && crate::models::target_device_ids(&request.policies)
             .iter()
-            .all(|device| device.status == crate::DeviceDeploymentStatus::Failed);
+            .all(|named| {
+                status
+                    .device_deployment_status
+                    .iter()
+                    .any(|device| device.device_id == *named)
+            });
     if every_device_failed {
         return CommitOutcome::Reconciled {
             succeeded: false,
@@ -3973,6 +3980,12 @@ mod tests {
                     device("device-9", "DEVICE_STATUS_COMPLETED")]}),
             ),
             (
+                "a device reported both failed and completed",
+                json!({"status": "COMPLETED", "device_deployment_status": [
+                    device("device-1", "DEVICE_STATUS_FAILED"),
+                    device("device-1", "DEVICE_STATUS_COMPLETED")]}),
+            ),
+            (
                 "partial success",
                 json!({"status": "PARTIAL_SUCCESS", "device_deployment_status": [device("device-1", "DEVICE_STATUS_COMPLETED")]}),
             ),
@@ -4021,6 +4034,49 @@ mod tests {
         discard(&manager, &applied, &digest)
             .await
             .expect("a known total failure stays discardable");
+    }
+
+    /// A failed job proves nothing about an approved device it does not list.
+    #[tokio::test]
+    async fn a_failed_deploy_that_omits_an_approved_device_is_indeterminate() {
+        let (applied, _, manager, digest) = apply_arranged(|calls| {
+            *calls.deploy_status.lock().expect("status") =
+                Some(json!({"status": "FAILED", "device_deployment_status": []}));
+        })
+        .await;
+        let applied = indeterminate_reason(applied);
+        assert_not_discardable(&manager, &applied, &digest).await;
+    }
+
+    /// The IDs this server hands out are selective-deploy IDs, so the read tools
+    /// must look them up there.
+    #[tokio::test]
+    async fn deploy_reads_use_the_selective_deploy_endpoints() {
+        let app = Router::new()
+            .route(
+                "/api/v1/policies/selective_deploy/{id}",
+                get(|| async {
+                    Json(json!({"status": "COMPLETED", "device_deployment_status": []}))
+                }),
+            )
+            .route(
+                "/api/v1/policies/selective_deploy/{id}/devices/{device}",
+                get(|| async { Json(json!({"device_id": "device-1"})) }),
+            );
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let (base_url, server) = serve(app).await;
+        let client =
+            SdcClient::from_test_parts(base_url.as_str(), "test-secret".to_owned(), 64 * 1024, 100);
+        let cancellation = CancellationToken::new();
+        client
+            .deploy_status("deploy-1", &cancellation)
+            .await
+            .expect("status read from the selective endpoint");
+        client
+            .deploy_device_result("deploy-1", "device-1", &cancellation)
+            .await
+            .expect("device result read from the selective endpoint");
+        server.abort();
     }
 
     /// A preview that lists no device cannot be approved, whatever its status.

@@ -252,21 +252,24 @@ impl JobStatus {
     /// answer that means "every approved target finished".
     #[must_use]
     pub fn device_problems(&self, named: &std::collections::BTreeSet<&str>) -> Vec<String> {
-        let reported: std::collections::BTreeMap<&str, &DeviceDeploymentStatus> = self
-            .device_deployment_status
-            .iter()
-            .map(|entry| (entry.device_id.as_str(), &entry.status))
-            .collect();
         let mut problems = Vec::new();
         for device in named {
-            match reported.get(device) {
-                None => problems.push(format!("{device}: no result")),
-                Some(DeviceDeploymentStatus::Completed) => {}
-                Some(status) => problems.push(format!("{device}: {}", status.as_wire())),
+            if !self
+                .device_deployment_status
+                .iter()
+                .any(|entry| entry.device_id == *device)
+            {
+                problems.push(format!("{device}: no result"));
             }
         }
-        for device in reported.keys().filter(|device| !named.contains(*device)) {
-            problems.push(format!("{device}: not an approved target"));
+        // Every entry counts: a device listed twice must not hide its failure.
+        for entry in &self.device_deployment_status {
+            let device = entry.device_id.as_str();
+            if !named.contains(device) {
+                problems.push(format!("{device}: not an approved target"));
+            } else if entry.status != DeviceDeploymentStatus::Completed {
+                problems.push(format!("{device}: {}", entry.status.as_wire()));
+            }
         }
         problems
     }

@@ -2258,21 +2258,6 @@ impl SdcClient {
     ) -> Result<JobStatus, SdcError> {
         validate_atom("deploy_id", deploy_id)?;
         self.get(
-            &["api", "v1", "policies", "deploy", deploy_id],
-            &[],
-            cancellation,
-        )
-        .await
-    }
-
-    /// Read a selective-deploy job without polling.
-    pub async fn selective_deploy_status(
-        &self,
-        deploy_id: &str,
-        cancellation: &CancellationToken,
-    ) -> Result<JobStatus, SdcError> {
-        validate_atom("deploy_id", deploy_id)?;
-        self.get(
             &["api", "v1", "policies", "selective_deploy", deploy_id],
             &[],
             cancellation,
@@ -2310,7 +2295,13 @@ impl SdcClient {
         validate_atom("device_id", device_id)?;
         self.get(
             &[
-                "api", "v1", "policies", "deploy", deploy_id, "devices", device_id,
+                "api",
+                "v1",
+                "policies",
+                "selective_deploy",
+                deploy_id,
+                "devices",
+                device_id,
             ],
             &[("format", "CLI")],
             cancellation,
@@ -2449,7 +2440,7 @@ impl SdcClient {
             let probe = async {
                 match kind {
                     JobKind::Preview => self.preview_status(job_id, cancellation).await,
-                    JobKind::Deploy => self.selective_deploy_status(job_id, cancellation).await,
+                    JobKind::Deploy => self.deploy_status(job_id, cancellation).await,
                     JobKind::InstallLicense => {
                         self.install_license_status(job_id, cancellation).await
                     }

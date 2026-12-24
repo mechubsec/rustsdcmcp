@@ -27,6 +27,8 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   Apply used to send only the policy ID to the batch deploy endpoint, which deploys a
   policy to every device assigned to it. It now sends the approved deploy and undeploy
   targets to `POST /api/v1/policies/selective_deploy` and polls the selective-deploy job.
+  `get_sdc_deploy_status` and `get_sdc_deploy_device_result` read selective-deploy jobs
+  too, so look up deploy IDs from earlier versions in SDC itself.
 - A change set prepared by an earlier version holds a request with no targets. Apply now
   refuses it with an error telling the operator to prepare the deployment again. Nothing
   is sent.
