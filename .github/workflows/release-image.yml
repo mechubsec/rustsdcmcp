@@ -19,7 +19,7 @@ jobs:
     # mecmcp v0.39.0. The pin is the
     # released tag, and the caller opts into the Docker Hub inputs that file
     # already declares.
-    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@85090da5e657de9c139ce435e030a411e1a1f800 # v0.39.0
+    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@156fcffb17cccbbbcbdf4143eb7b9a9bfce1af2f # v0.39.1
     with:
       # GHCR requires a lowercase image path; github.repository is already lowercase.
       image: ghcr.io/${{ github.repository }}
@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@85090da5e657de9c139ce435e030a411e1a1f800 # v0.39.0
+    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@156fcffb17cccbbbcbdf4143eb7b9a9bfce1af2f # v0.39.1
     with:
       version: ${{ needs.tag-version.outputs.version }}
       oci-image: ghcr.io/${{ github.repository }}:${{ needs.tag-version.outputs.version }}
