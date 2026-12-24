@@ -258,7 +258,7 @@ jobs:
       - name: Conformance
         # mecmcp v0.39.0 (needs mecmcp#492: the manifest
         # reader accepts the audit_hmac_flag key this repo sets).
-        uses: mechubsec/mecmcp/packaging/conformance@85090da5e657de9c139ce435e030a411e1a1f800
+        uses: mechubsec/mecmcp/packaging/conformance@156fcffb17cccbbbcbdf4143eb7b9a9bfce1af2f
         with:
           staging: staging
           manifest: staging/conformance.toml
