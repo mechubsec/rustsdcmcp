@@ -429,9 +429,15 @@ There is no directly callable deploy tool.
    policy edited after approval therefore needs a new prepare and approval.
    A change set prepared by an earlier version (its request names no target) is
    refused; prepare it again.
-5. The server polls the deploy job. `COMPLETED` is success;
-   `PARTIAL_SUCCESS`/`FAILED` are reconciled failures. Cancellation or deadline
-   after submission is persisted as indeterminate.
+5. The server polls the selective-deploy job. It reports success only when the
+   job is `COMPLETED` and every approved device has a completed result (a missing,
+   failed, skipped or unapproved device is not success). A job on which every
+   device failed is a known failure and can be discarded. Anything else after
+   the request was sent is indeterminate and cannot be discarded: a partial
+   result, an unreadable reply, a missing job ID, a poll error, a deadline or a
+   cancellation. The deploy ID is kept in the recorded reason where there is one.
+   Only a definitive rejection (HTTP 400 or 422) fails the operation. Check SDC
+   before deploying again, then resolve the operation.
 
 **A preview is a lower bound.** Before fix #66 (2026-08-12), this server
 requested preview results in CLI format, which SDC renders lossily: a parent

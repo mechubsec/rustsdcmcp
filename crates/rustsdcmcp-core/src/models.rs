@@ -234,6 +234,44 @@ impl DeployRequest {
     }
 }
 
+/// Every device a request names, to deploy to or undeploy from.
+#[must_use]
+pub fn target_device_ids(policies: &[PolicyOperation]) -> std::collections::BTreeSet<&str> {
+    policies
+        .iter()
+        .flat_map(|policy| policy.deploy_targets.iter().chain(&policy.undeploy_targets))
+        .map(|target| target.target_id.as_str())
+        .collect()
+}
+
+impl JobStatus {
+    /// Why this job does not show every named device completed, one line each.
+    ///
+    /// A named device with no entry, a device whose status is anything but
+    /// completed, and a device nobody named all count. An empty list is the only
+    /// answer that means "every approved target finished".
+    #[must_use]
+    pub fn device_problems(&self, named: &std::collections::BTreeSet<&str>) -> Vec<String> {
+        let reported: std::collections::BTreeMap<&str, &DeviceDeploymentStatus> = self
+            .device_deployment_status
+            .iter()
+            .map(|entry| (entry.device_id.as_str(), &entry.status))
+            .collect();
+        let mut problems = Vec::new();
+        for device in named {
+            match reported.get(device) {
+                None => problems.push(format!("{device}: no result")),
+                Some(DeviceDeploymentStatus::Completed) => {}
+                Some(status) => problems.push(format!("{device}: {}", status.as_wire())),
+            }
+        }
+        for device in reported.keys().filter(|device| !named.contains(*device)) {
+            problems.push(format!("{device}: not an approved target"));
+        }
+        problems
+    }
+}
+
 impl From<&PreviewRequest> for DeployRequest {
     fn from(preview: &PreviewRequest) -> Self {
         Self {
@@ -434,12 +472,6 @@ pub struct JobStatus {
 #[derive(Debug, Deserialize)]
 pub(crate) struct PreviewResponse {
     pub(crate) preview_id: String,
-}
-
-/// Selective-deploy submission response.
-#[derive(Debug, Deserialize)]
-pub(crate) struct DeployResponse {
-    pub(crate) selective_deploy_id: String,
 }
 
 /// NAT write operation type.

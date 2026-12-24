@@ -55,7 +55,7 @@ pub use models::{
     DeployRequest, DeploymentStatus, DeviceConfigSection, DeviceDeploymentStatus,
     DeviceStatusEntry, ImageJob, JobStatus, ListRequest, ListRequestError, NatWriteOperation,
     PolicyOperation, PolicyType, PreviewRequest, Target, TargetType, TenantScope,
-    validate_deploy_targets,
+    target_device_ids, validate_deploy_targets,
 };
 pub use nat_write::{NatValidationReport, SdcNatTransaction, SdcPreparedNatWrite};
 pub use object_write::{

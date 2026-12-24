@@ -6,8 +6,7 @@
 use crate::{
     DeployRequest, DeploymentStatus, DeviceConfigSection, ImageJob, JobStatus, ListRequest,
     ListRequestError, PolicyOperation, PreviewRequest, ResourceKind, SdcConfig, SdcPreparedChange,
-    SdcPreparedTarget, TenantScope, WritableResource,
-    models::{DeployResponse, PreviewResponse},
+    SdcPreparedTarget, TenantScope, WritableResource, models::PreviewResponse,
 };
 use futures::StreamExt as _;
 use mecmcp_secret::OutboundSecret;
@@ -2368,6 +2367,16 @@ impl SdcClient {
             });
         }
 
+        let problems =
+            status.device_problems(&crate::models::target_device_ids(&preview_request.policies));
+        if !problems.is_empty() {
+            return Err(SdcError::PreparedChange(format!(
+                "the preview does not show every named device completed ({}); \
+                 nothing can be approved from it",
+                summarize(&problems)
+            )));
+        }
+
         let mut device_results = Vec::with_capacity(status.device_deployment_status.len());
         for device in &status.device_deployment_status {
             device_results.push(
@@ -2386,29 +2395,46 @@ impl SdcClient {
         ))
     }
 
-    /// Submit an exact prepared request to `POST /api/v1/policies/selective_deploy`
-    /// and resolve its documented job.
+    /// Send an exact prepared request to `POST /api/v1/policies/selective_deploy`
+    /// and return the job ID.
     ///
     /// The batch `/policies/deploy` endpoint is never used: the pinned spec has it
     /// deploy each policy to every device assigned to it, not to the approved targets.
-    pub async fn deploy_prepared(
+    ///
+    /// Any error other than a definitive rejection ([`SdcError::is_definitive_rejection`])
+    /// means the request may have taken effect. A 2xx reply without a readable job
+    /// ID is [`SdcError::MutationOutcomeUnknown`].
+    pub async fn submit_deploy(
         &self,
         request: &DeployRequest,
         cancellation: &CancellationToken,
-    ) -> Result<(String, JobStatus), SdcError> {
+    ) -> Result<String, SdcError> {
         request.validate()?;
-        let response: DeployResponse = self
-            .post(
+        let body = serde_json::to_value(request).map_err(|_| SdcError::Serialization)?;
+        let reply = self
+            .send_write(
+                Method::POST,
                 &["api", "v1", "policies", "selective_deploy"],
-                request,
+                Some(&body),
                 cancellation,
             )
             .await?;
-        validate_atom("deploy_id", &response.selective_deploy_id)?;
-        let status = self
-            .poll_job(JobKind::Deploy, &response.selective_deploy_id, cancellation)
-            .await?;
-        Ok((response.selective_deploy_id, status))
+        let deploy_id = reply
+            .get("selective_deploy_id")
+            .and_then(Value::as_str)
+            .ok_or(SdcError::MutationOutcomeUnknown)?;
+        validate_atom("deploy_id", deploy_id).map_err(|_| SdcError::MutationOutcomeUnknown)?;
+        Ok(deploy_id.to_owned())
+    }
+
+    /// Poll a submitted selective-deploy job to a terminal status.
+    pub async fn await_deploy(
+        &self,
+        deploy_id: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<JobStatus, SdcError> {
+        self.poll_job(JobKind::Deploy, deploy_id, cancellation)
+            .await
     }
 
     async fn poll_job(
@@ -2758,6 +2784,21 @@ enum JobKind {
     InstallCaCertificate,
     InstallLocalCertificate,
     DeleteCertificate,
+}
+
+/// The first few of `lines`, joined, so one bad estate cannot make a huge message.
+pub(crate) fn summarize(lines: &[String]) -> String {
+    const SHOWN: usize = 10;
+    let mut text = lines
+        .iter()
+        .take(SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    if lines.len() > SHOWN {
+        text.push_str(&format!("; and {} more", lines.len() - SHOWN));
+    }
+    text
 }
 
 fn prepared_targets(request: &PreviewRequest) -> Result<Vec<SdcPreparedTarget>, SdcError> {

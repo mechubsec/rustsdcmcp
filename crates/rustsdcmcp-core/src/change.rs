@@ -194,6 +194,43 @@ fn stable_preview(preview: &Value) -> Value {
     })
 }
 
+/// Classify a finished deploy job against the devices that were approved.
+///
+/// Success needs an overall `COMPLETED` and a `COMPLETED` result for every
+/// approved device and for no other. A job where every device failed is a known
+/// failure. Anything in between may have changed some devices, so it is
+/// indeterminate rather than discardable.
+fn deploy_outcome(request: &DeployRequest, deploy_id: &str, status: &JobStatus) -> CommitOutcome {
+    let problems = status.device_problems(&crate::models::target_device_ids(&request.policies));
+    if status.status.succeeded() && problems.is_empty() {
+        return CommitOutcome::Reconciled {
+            succeeded: true,
+            job_id: Some(deploy_id.to_owned()),
+            details: Some(format!("SDC deployment {deploy_id} completed")),
+        };
+    }
+    let problems = crate::client::summarize(&problems);
+    let every_device_failed = status.status == crate::DeploymentStatus::Failed
+        && status
+            .device_deployment_status
+            .iter()
+            .all(|device| device.status == crate::DeviceDeploymentStatus::Failed);
+    if every_device_failed {
+        return CommitOutcome::Reconciled {
+            succeeded: false,
+            job_id: Some(deploy_id.to_owned()),
+            details: Some(format!("SDC deployment {deploy_id} failed: {problems}")),
+        };
+    }
+    CommitOutcome::Indeterminate {
+        reason: format!(
+            "SDC deployment {deploy_id} ended {} but not every approved device completed \
+             ({problems}); some devices may hold the new policy, so check each in SDC",
+            status.status.as_wire()
+        ),
+    }
+}
+
 /// SDC implementation of the shared transaction contract.
 #[derive(Clone)]
 pub struct SdcTransaction {
@@ -327,21 +364,37 @@ impl DeviceTransaction for SdcTransaction {
                 changed.join(", ")
             )));
         }
-        match self
+        // From here the request may take effect, so only a definitive rejection
+        // may fail the operation. Anything else leaves it indeterminate, with the
+        // deploy ID where there is one, so it cannot be discarded and redeployed.
+        let deploy_id = match self
             .client
-            .deploy_prepared(&request, &self.cancellation)
+            .submit_deploy(&request, &self.cancellation)
             .await
         {
-            Ok((job_id, status)) => Ok(CommitOutcome::Reconciled {
-                succeeded: status.status.succeeded(),
-                job_id: Some(job_id),
-                details: Some(format!("SDC deployment ended with {:?}", status.status)),
+            Ok(deploy_id) => deploy_id,
+            Err(error) if error.is_definitive_rejection() => return Err(error),
+            Err(error) => {
+                return Ok(CommitOutcome::Indeterminate {
+                    reason: format!(
+                        "the SDC deploy request was sent but no deploy ID was received \
+                         ({error}); check SDC before deploying again"
+                    ),
+                });
+            }
+        };
+        match self
+            .client
+            .await_deploy(&deploy_id, &self.cancellation)
+            .await
+        {
+            Ok(status) => Ok(deploy_outcome(&request, &deploy_id, &status)),
+            Err(error) => Ok(CommitOutcome::Indeterminate {
+                reason: format!(
+                    "SDC accepted deploy {deploy_id} but its outcome was not observed \
+                     ({error}); check its status in SDC before deploying again"
+                ),
             }),
-            Err(SdcError::JobDeadline | SdcError::Cancelled) => Ok(CommitOutcome::Indeterminate {
-                reason: "SDC deployment was submitted but its terminal outcome was not observed"
-                    .to_owned(),
-            }),
-            Err(error) => Err(error),
         }
     }
 
@@ -2929,22 +2982,75 @@ mod tests {
         config_diff: std::sync::Mutex<String>,
         /// Make the preview POST fail, as when SDC is unreachable.
         preview_fails: std::sync::atomic::AtomicBool,
+        /// Devices named by the last request, which the platform reports on.
+        devices: std::sync::Mutex<Vec<String>>,
+        /// Replaces the selective-deploy job status when set.
+        deploy_status: std::sync::Mutex<Option<Value>>,
+        /// Replaces the selective-deploy submission reply when set.
+        deploy_reply: std::sync::Mutex<Option<(u16, String)>>,
+        /// Make polling the deploy job fail, as when SDC drops the connection.
+        poll_fails: std::sync::atomic::AtomicBool,
+        /// Make the preview report no per-device results.
+        hide_devices: std::sync::atomic::AtomicBool,
     }
 
-    async fn preview(State(calls): State<Arc<Calls>>, Json(body): Json<Value>) -> Json<Value> {
-        calls.previews.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(body["policies"][0]["policy_id"], "policy-1");
-        assert_eq!(
-            body["policies"][0]["deploy_targets"][0]["target_id"],
-            "device-1"
-        );
-        Json(json!({"preview_id": "preview-1"}))
+    fn named_devices(body: &Value) -> Vec<String> {
+        let mut devices: Vec<String> = body["policies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|policy| {
+                ["deploy_targets", "undeploy_targets"]
+                    .into_iter()
+                    .flat_map(|list| policy[list].as_array().into_iter().flatten())
+            })
+            .filter_map(|target| target["target_id"].as_str().map(str::to_owned))
+            .collect();
+        devices.sort();
+        devices.dedup();
+        devices
     }
 
-    async fn deploy(State(calls): State<Arc<Calls>>, Json(body): Json<Value>) -> Json<Value> {
+    async fn deploy(
+        State(calls): State<Arc<Calls>>,
+        Json(body): Json<Value>,
+    ) -> (axum::http::StatusCode, String) {
         calls.deploys.fetch_add(1, Ordering::SeqCst);
+        *calls.devices.lock().expect("devices") = named_devices(&body);
         calls.deploy_bodies.lock().expect("bodies").push(body);
-        Json(json!({"selective_deploy_id": "deploy-1"}))
+        if let Some((status, reply)) = calls.deploy_reply.lock().expect("reply").clone() {
+            return (
+                axum::http::StatusCode::from_u16(status).expect("status"),
+                reply,
+            );
+        }
+        (
+            axum::http::StatusCode::OK,
+            json!({"selective_deploy_id": "deploy-1"}).to_string(),
+        )
+    }
+
+    async fn deploy_job(
+        State(calls): State<Arc<Calls>>,
+    ) -> Result<Json<Value>, axum::http::StatusCode> {
+        if calls.poll_fails.load(Ordering::SeqCst) {
+            return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        if let Some(status) = calls.deploy_status.lock().expect("status").clone() {
+            return Ok(Json(status));
+        }
+        let devices: Vec<Value> = calls
+            .devices
+            .lock()
+            .expect("devices")
+            .iter()
+            .map(|device| json!({"device_id": device, "status": "DEVICE_STATUS_COMPLETED"}))
+            .collect();
+        Ok(Json(json!({
+            "status": "COMPLETED",
+            "device_deployment_status": devices,
+            "message": ""
+        })))
     }
 
     async fn batch_deploy(State(calls): State<Arc<Calls>>) -> Json<Value> {
@@ -3068,33 +3174,7 @@ mod tests {
     #[tokio::test]
     async fn lab_mode_lets_one_operator_apply_and_records_the_waiver() {
         let calls = Arc::new(Calls::default());
-        let app = Router::new()
-            .route("/api/v1/policies/preview", post(preview))
-            .route(
-                "/api/v1/policies/preview/{id}",
-                get(|| async {
-                    Json(json!({
-                        "preview_id": "preview-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .route("/api/v1/policies/deploy", post(batch_deploy))
-            .route("/api/v1/policies/selective_deploy", post(deploy))
-            .route(
-                "/api/v1/policies/selective_deploy/{id}",
-                get(|| async {
-                    Json(json!({
-                        "deploy_id": "deploy-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .with_state(calls.clone());
+        let app = deploy_app(calls.clone());
         let (base_url, server) = serve(app).await;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
@@ -3318,33 +3398,7 @@ mod tests {
     #[tokio::test]
     async fn deployment_requires_preview_and_independent_approval() {
         let calls = Arc::new(Calls::default());
-        let app = Router::new()
-            .route("/api/v1/policies/preview", post(preview))
-            .route(
-                "/api/v1/policies/preview/{id}",
-                get(|| async {
-                    Json(json!({
-                        "preview_id": "preview-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .route("/api/v1/policies/deploy", post(batch_deploy))
-            .route("/api/v1/policies/selective_deploy", post(deploy))
-            .route(
-                "/api/v1/policies/selective_deploy/{id}",
-                get(|| async {
-                    Json(json!({
-                        "deploy_id": "deploy-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .with_state(calls.clone());
+        let app = deploy_app(calls.clone());
         let (base_url, server) = serve(app).await;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
@@ -3449,9 +3503,13 @@ mod tests {
 
     async fn drifting_preview(
         State(calls): State<Arc<Calls>>,
+        Json(body): Json<Value>,
     ) -> Result<Json<Value>, axum::http::StatusCode> {
         if calls.preview_fails.load(Ordering::SeqCst) {
             return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        if !calls.hide_devices.load(Ordering::SeqCst) {
+            *calls.devices.lock().expect("devices") = named_devices(&body);
         }
         let number = calls.previews.fetch_add(1, Ordering::SeqCst) + 1;
         Ok(Json(json!({"preview_id": format!("preview-{number}")})))
@@ -3464,19 +3522,31 @@ mod tests {
             .route("/api/v1/policies/preview", post(drifting_preview))
             .route(
                 "/api/v1/policies/preview/{id}",
-                get(|axum::extract::Path(id): axum::extract::Path<String>| async move {
-                    Json(json!({
-                        "preview_id": id,
-                        "status": "COMPLETED",
-                        "device_deployment_status": [{
-                            "device_id": "device-1",
-                            "device_name": format!("fw-{id}"),
-                            "status": "DEVICE_STATUS_COMPLETED",
-                            "message": format!("rendered for {id}")
-                        }],
-                        "message": format!("done {id}")
-                    }))
-                }),
+                get(
+                    |State(calls): State<Arc<Calls>>,
+                     axum::extract::Path(id): axum::extract::Path<String>| async move {
+                        let devices: Vec<Value> = calls
+                            .devices
+                            .lock()
+                            .expect("devices")
+                            .iter()
+                            .map(|device| {
+                                json!({
+                                    "device_id": device,
+                                    "device_name": format!("fw-{id}"),
+                                    "status": "DEVICE_STATUS_COMPLETED",
+                                    "message": format!("rendered for {id}")
+                                })
+                            })
+                            .collect();
+                        Json(json!({
+                            "preview_id": id,
+                            "status": "COMPLETED",
+                            "device_deployment_status": devices,
+                            "message": format!("done {id}")
+                        }))
+                    },
+                ),
             )
             .route(
                 "/api/v1/policies/preview/{id}/devices/{device}",
@@ -3502,16 +3572,7 @@ mod tests {
                 }),
             )
             .route("/api/v1/policies/selective_deploy", post(deploy))
-            .route(
-                "/api/v1/policies/selective_deploy/{id}",
-                get(|| async {
-                    Json(json!({
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
+            .route("/api/v1/policies/selective_deploy/{id}", get(deploy_job))
             .with_state(calls)
     }
 
@@ -3773,25 +3834,227 @@ mod tests {
         server.abort();
     }
 
+    /// Apply one deploy against a mock set up by `arrange`, returning the
+    /// outcome and what a discard of the operation does afterwards.
+    async fn apply_arranged(
+        arrange: impl FnOnce(&Calls),
+    ) -> (
+        Result<ApplyResult, SdcError>,
+        Arc<Calls>,
+        ChangeManager,
+        String,
+    ) {
+        let calls = seeded_calls();
+        let (base_url, _server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = prepare_one(&manager, &cancellation).await;
+        arrange(&calls);
+        let digest = prepared.prepared_change.preview_digest().to_owned();
+        let applied = apply_prepared(&manager, prepared, &cancellation).await;
+        (applied, calls, manager, digest)
+    }
+
+    fn indeterminate_reason(applied: Result<ApplyResult, SdcError>) -> ApplyResult {
+        let applied = applied.expect("an accepted deploy is reported, not errored");
+        assert!(
+            matches!(applied.outcome, CommitOutcome::Indeterminate { .. }),
+            "expected an indeterminate outcome, got {:?}",
+            applied.outcome
+        );
+        applied
+    }
+
+    /// Discard with the right fingerprint, so a refusal is about the state of the
+    /// operation and not about a stale client.
+    async fn discard(
+        manager: &ChangeManager,
+        applied: &ApplyResult,
+        digest: &str,
+    ) -> Result<String, SdcError> {
+        manager
+            .discard(
+                applied.operation_id.clone(),
+                "alice".to_owned(),
+                digest.to_owned(),
+                &CancellationToken::new(),
+            )
+            .await
+    }
+
+    async fn assert_not_discardable(manager: &ChangeManager, applied: &ApplyResult, digest: &str) {
+        let refused = discard(manager, applied, digest).await;
+        assert!(
+            refused.as_ref().is_err_and(|error| error
+                .to_string()
+                .contains("cannot be discarded in its current state")),
+            "an indeterminate deploy must be refused as not discardable: {refused:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_reply_to_the_deploy_request_is_indeterminate() {
+        let (applied, calls, manager, digest) = apply_arranged(|calls| {
+            *calls.deploy_reply.lock().expect("reply") = Some((200, "<html>not json".to_owned()));
+        })
+        .await;
+        let applied = indeterminate_reason(applied);
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 1, "never resent");
+        assert_not_discardable(&manager, &applied, &digest).await;
+    }
+
+    #[tokio::test]
+    async fn a_server_error_reply_to_the_deploy_request_is_indeterminate() {
+        let (applied, _, manager, digest) = apply_arranged(|calls| {
+            *calls.deploy_reply.lock().expect("reply") = Some((500, "{}".to_owned()));
+        })
+        .await;
+        let applied = indeterminate_reason(applied);
+        assert_not_discardable(&manager, &applied, &digest).await;
+    }
+
+    #[tokio::test]
+    async fn a_reply_without_a_deploy_id_is_indeterminate() {
+        let (applied, _, _, _) = apply_arranged(|calls| {
+            *calls.deploy_reply.lock().expect("reply") = Some((200, "{}".to_owned()));
+        })
+        .await;
+        indeterminate_reason(applied);
+    }
+
+    /// Only a refusal that proves nothing was started fails the operation.
+    #[tokio::test]
+    async fn a_definitive_rejection_of_the_deploy_request_is_a_plain_failure() {
+        let (applied, calls, _, _) = apply_arranged(|calls| {
+            *calls.deploy_reply.lock().expect("reply") =
+                Some((400, json!({"message": "bad target"}).to_string()));
+        })
+        .await;
+        assert!(applied.is_err(), "{applied:?}");
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_poll_failure_after_acceptance_is_indeterminate_and_keeps_the_deploy_id() {
+        let (applied, _, manager, digest) = apply_arranged(|calls| {
+            calls.poll_fails.store(true, Ordering::SeqCst);
+        })
+        .await;
+        let applied = indeterminate_reason(applied);
+        let CommitOutcome::Indeterminate { reason } = &applied.outcome else {
+            unreachable!("checked above");
+        };
+        assert!(reason.contains("deploy-1"), "{reason}");
+        assert_not_discardable(&manager, &applied, &digest).await;
+    }
+
+    /// A job-level success does not hide a device that failed, was skipped, or
+    /// is missing, and a device nobody approved is not success either.
+    #[tokio::test]
+    async fn a_deploy_is_a_success_only_when_every_approved_device_completed() {
+        let device = |id: &str, status: &str| json!({"device_id": id, "status": status});
+        let cases = [
+            (
+                "no per-device results",
+                json!({"status": "COMPLETED", "device_deployment_status": []}),
+            ),
+            (
+                "a failed device under COMPLETED",
+                json!({"status": "COMPLETED", "device_deployment_status": [device("device-1", "DEVICE_STATUS_FAILED")]}),
+            ),
+            (
+                "a skipped device",
+                json!({"status": "COMPLETED", "device_deployment_status": [device("device-1", "DEVICE_STATUS_SKIPPED")]}),
+            ),
+            (
+                "an extra, unapproved device",
+                json!({"status": "COMPLETED", "device_deployment_status": [
+                    device("device-1", "DEVICE_STATUS_COMPLETED"),
+                    device("device-9", "DEVICE_STATUS_COMPLETED")]}),
+            ),
+            (
+                "partial success",
+                json!({"status": "PARTIAL_SUCCESS", "device_deployment_status": [device("device-1", "DEVICE_STATUS_COMPLETED")]}),
+            ),
+        ];
+        for (label, job) in cases {
+            let (applied, _, _, _) = apply_arranged(|calls| {
+                *calls.deploy_status.lock().expect("status") = Some(job);
+            })
+            .await;
+            let outcome = applied.expect("applied").outcome;
+            assert!(
+                !matches!(
+                    outcome,
+                    CommitOutcome::Reconciled {
+                        succeeded: true,
+                        ..
+                    }
+                ),
+                "{label} was reported as success: {outcome:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_deploy_where_every_device_failed_is_a_known_failure_with_its_job_id() {
+        let (applied, _, manager, digest) = apply_arranged(|calls| {
+            *calls.deploy_status.lock().expect("status") = Some(json!({
+                "status": "FAILED",
+                "device_deployment_status": [{"device_id": "device-1", "status": "DEVICE_STATUS_FAILED"}]
+            }));
+        })
+        .await;
+        let applied = applied.expect("applied");
+        match &applied.outcome {
+            CommitOutcome::Reconciled {
+                succeeded: false,
+                job_id,
+                details,
+            } => {
+                assert_eq!(job_id.as_deref(), Some("deploy-1"));
+                assert!(details.as_deref().unwrap_or_default().contains("device-1"));
+            }
+            other => panic!("expected a reconciled failure, got {other:?}"),
+        }
+        // Control: the same discard call that the indeterminate cases are refused.
+        discard(&manager, &applied, &digest)
+            .await
+            .expect("a known total failure stays discardable");
+    }
+
+    /// A preview that lists no device cannot be approved, whatever its status.
+    #[tokio::test]
+    async fn a_preview_with_no_result_for_a_named_device_cannot_be_prepared() {
+        let calls = seeded_calls();
+        calls.hide_devices.store(true, Ordering::SeqCst);
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+
+        let error = manager
+            .prepare(
+                "alice".to_owned(),
+                vec![PolicyOperation {
+                    policy_id: "policy-1".to_owned(),
+                    policy_type: PolicyType::Firewall,
+                    deploy_targets: vec![Target::device("device-1")],
+                    undeploy_targets: Vec::new(),
+                }],
+                &CancellationToken::new(),
+            )
+            .await
+            .expect_err("an empty preview must not become an approvable change set");
+
+        assert!(error.to_string().contains("device-1: no result"), "{error}");
+        server.abort();
+    }
+
     /// A coordinator built with `approval_digest_key` set must produce the
     /// keyed v7 approval digest, not the unkeyed v5 one.
     #[tokio::test]
     async fn an_approval_digest_key_produces_a_v7_digest() {
         let calls = Arc::new(Calls::default());
-        let app = Router::new()
-            .route("/api/v1/policies/preview", post(preview))
-            .route(
-                "/api/v1/policies/preview/{id}",
-                get(|| async {
-                    Json(json!({
-                        "preview_id": "preview-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .with_state(calls.clone());
+        let app = deploy_app(calls.clone());
         let (base_url, server) = serve(app).await;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
@@ -4508,9 +4771,7 @@ mod tests {
     #[tokio::test]
     async fn a_device_group_target_is_refused_before_any_sdc_request() {
         let calls = Arc::new(Calls::default());
-        let app = Router::new()
-            .route("/api/v1/policies/preview", post(preview))
-            .with_state(calls.clone());
+        let app = deploy_app(calls.clone());
         let (base_url, server) = serve(app).await;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =
@@ -4590,20 +4851,7 @@ mod tests {
         // End-to-end unblocking needs a genuinely wedged operation, which this
         // harness cannot produce. This test verifies only the fingerprint guard.
         let calls = Arc::new(Calls::default());
-        let app = Router::new()
-            .route("/api/v1/policies/preview", post(preview))
-            .route(
-                "/api/v1/policies/preview/{id}",
-                get(|| async {
-                    Json(json!({
-                        "preview_id": "preview-1",
-                        "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
-                    }))
-                }),
-            )
-            .with_state(calls.clone());
+        let app = deploy_app(calls.clone());
         let (base_url, server) = serve(app).await;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client =

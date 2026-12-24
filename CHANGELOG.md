@@ -36,6 +36,16 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   approved, or if the second preview cannot be read. Job IDs, names and messages are
   ignored. Previously the stored preview was compared with itself. README and
   `docs/operations.md` no longer describe more than this.
+- A deploy that was sent is no longer recorded as failed when its outcome is unclear.
+  An unreadable reply, a reply without a job ID, a server error, a poll error, a
+  timeout, a cancellation, or a job that ended partly done is now recorded as
+  indeterminate with the deploy ID, so it cannot be discarded and deployed again by
+  mistake. Only a definitive rejection (HTTP 400 or 422) or a job on which every
+  device failed is a plain failure.
+- Success now needs a completed result for every approved device. A device that failed,
+  was skipped or is missing, or a device that was not approved, no longer sits under an
+  overall success. Prepare also refuses a preview that shows no completed result for
+  a named device.
 
 ## `v1.0.0` — 2026-12-20
 
