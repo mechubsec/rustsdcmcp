@@ -19,13 +19,11 @@ across the mechub MCP server family. The split is not negotiable:
 - **Consumed from `mecmcp`:** token auth/scopes/grants (`mecmcp-auth`), audit and
   redaction (`mecmcp-audit`), streamable-HTTP transport and limits
   (`mecmcp-transport`), CLI/TLS/shutdown (`mecmcp-runtime`), change-control
-  state machine (`mecmcp-changeset`), inventory (`mecmcp-inventory`).
+  state machine (`mecmcp-changeset`).
 - **Here:** the SDC REST client, exact opaque OAuth-token/API-key headers,
   response models, endpoint allowlist, and MCP tool surface.
 
-Do not modify `mecmcp` from this repository task. Missing shared cloud-client
-foundations are tracked in mecmcp#90, and target-neutral auth vocabulary in
-mecmcp#91. Keep temporary compatibility code product-specific and isolated;
+Do not modify `mecmcp` from this repository task. Keep temporary compatibility code product-specific and isolated;
 do not expand it into a competing shared framework.
 
 Sibling reference implementations for the *shape* of a mechub MCP server:
