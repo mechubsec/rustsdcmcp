@@ -147,6 +147,53 @@ fn checked_deploy_request(prepared: &SdcPreparedChange) -> Result<DeployRequest,
     Ok(request)
 }
 
+/// The parts of a preview artifact that two previews of unchanged state share.
+///
+/// Compared at apply to detect edits made after approval. Kept: the request
+/// (policies and targets), the overall status, each device's `device_id` and
+/// `status`, and each device result's `device_id`, `status`, `format` and
+/// `config_diff`. Dropped because they differ on every run: the preview job ID,
+/// `device_name`, every `message`, and entry order.
+fn stable_preview(preview: &Value) -> Value {
+    fn entries(list: Option<&Value>, fields: &[&str]) -> Value {
+        let mut picked: Vec<Value> = list
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| {
+                        Value::Object(
+                            fields
+                                .iter()
+                                .map(|field| {
+                                    (
+                                        (*field).to_owned(),
+                                        item.get(*field).cloned().unwrap_or(Value::Null),
+                                    )
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        picked.sort_by_key(Value::to_string);
+        Value::Array(picked)
+    }
+    serde_json::json!({
+        "request": preview.get("preview_request"),
+        "status": preview.pointer("/status/status"),
+        "devices": entries(
+            preview.pointer("/status/device_deployment_status"),
+            &["device_id", "status"],
+        ),
+        "device_results": entries(
+            preview.get("device_results"),
+            &["device_id", "status", "format", "config_diff"],
+        ),
+    })
+}
+
 /// SDC implementation of the shared transaction contract.
 #[derive(Clone)]
 pub struct SdcTransaction {
@@ -250,6 +297,36 @@ impl DeviceTransaction for SdcTransaction {
         }
         // Validated in `stage`; see the note there.
         let request = checked_deploy_request(staged)?;
+        // Preview again, immediately before anything is sent, and refuse if the
+        // result differs from what was approved. If the preview cannot be read
+        // the deploy is refused too: nothing has been sent yet, so it is safe
+        // to retry or discard.
+        let (_, fresh) = self
+            .client
+            .preview_policies(
+                &PreviewRequest {
+                    policies: request.policies.clone(),
+                },
+                &self.cancellation,
+            )
+            .await
+            .map_err(|error| {
+                SdcError::PreparedChange(format!(
+                    "could not preview again before deploying, so nothing was sent: {error}"
+                ))
+            })?;
+        let (approved, current) = (stable_preview(staged.preview()), stable_preview(&fresh));
+        if approved != current {
+            let changed: Vec<&str> = ["request", "status", "devices", "device_results"]
+                .into_iter()
+                .filter(|part| approved[*part] != current[*part])
+                .collect();
+            return Err(SdcError::PreparedChange(format!(
+                "the policy preview changed after approval ({}); nothing was sent. \
+                 Prepare the deployment again and have the new preview approved",
+                changed.join(", ")
+            )));
+        }
         match self
             .client
             .deploy_prepared(&request, &self.cancellation)
@@ -2848,6 +2925,10 @@ mod tests {
         /// device assigned to a policy and must never be used.
         batch_deploys: AtomicUsize,
         deploy_bodies: std::sync::Mutex<Vec<Value>>,
+        /// What the platform currently renders for device-1.
+        config_diff: std::sync::Mutex<String>,
+        /// Make the preview POST fail, as when SDC is unreachable.
+        preview_fails: std::sync::atomic::AtomicBool,
     }
 
     async fn preview(State(calls): State<Arc<Calls>>, Json(body): Json<Value>) -> Json<Value> {
@@ -3366,19 +3447,52 @@ mod tests {
         .expect("change manager")
     }
 
+    async fn drifting_preview(
+        State(calls): State<Arc<Calls>>,
+    ) -> Result<Json<Value>, axum::http::StatusCode> {
+        if calls.preview_fails.load(Ordering::SeqCst) {
+            return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        let number = calls.previews.fetch_add(1, Ordering::SeqCst) + 1;
+        Ok(Json(json!({"preview_id": format!("preview-{number}")})))
+    }
+
+    /// A router whose preview reports device-1 with the diff in `calls`, and
+    /// whose ids and messages differ on every run.
     fn deploy_app(calls: Arc<Calls>) -> Router {
         Router::new()
-            .route("/api/v1/policies/preview", post(preview))
+            .route("/api/v1/policies/preview", post(drifting_preview))
             .route(
                 "/api/v1/policies/preview/{id}",
-                get(|| async {
+                get(|axum::extract::Path(id): axum::extract::Path<String>| async move {
                     Json(json!({
-                        "preview_id": "preview-1",
+                        "preview_id": id,
                         "status": "COMPLETED",
-                        "device_deployment_status": [],
-                        "message": ""
+                        "device_deployment_status": [{
+                            "device_id": "device-1",
+                            "device_name": format!("fw-{id}"),
+                            "status": "DEVICE_STATUS_COMPLETED",
+                            "message": format!("rendered for {id}")
+                        }],
+                        "message": format!("done {id}")
                     }))
                 }),
+            )
+            .route(
+                "/api/v1/policies/preview/{id}/devices/{device}",
+                get(
+                    |State(calls): State<Arc<Calls>>,
+                     axum::extract::Path((id, device)): axum::extract::Path<(String, String)>| async move {
+                        Json(json!({
+                            "device_id": device,
+                            "device_name": format!("fw-{id}"),
+                            "status": "DEVICE_STATUS_COMPLETED",
+                            "format": "XML",
+                            "config_diff": calls.config_diff.lock().expect("diff").clone(),
+                            "message": format!("generated for {id}")
+                        }))
+                    },
+                ),
             )
             .route("/api/v1/policies/deploy", post(batch_deploy))
             .route(
@@ -3399,6 +3513,43 @@ mod tests {
                 }),
             )
             .with_state(calls)
+    }
+
+    /// Prepare one deploy to device-1 on `app` and return what apply needs.
+    async fn prepare_one(
+        manager: &ChangeManager,
+        cancellation: &CancellationToken,
+    ) -> PrepareResult {
+        manager
+            .prepare(
+                "alice".to_owned(),
+                vec![PolicyOperation {
+                    policy_id: "policy-1".to_owned(),
+                    policy_type: PolicyType::Firewall,
+                    deploy_targets: vec![Target::device("device-1")],
+                    undeploy_targets: Vec::new(),
+                }],
+                cancellation,
+            )
+            .await
+            .expect("prepare")
+    }
+
+    async fn apply_prepared(
+        manager: &ChangeManager,
+        prepared: PrepareResult,
+        cancellation: &CancellationToken,
+    ) -> Result<ApplyResult, SdcError> {
+        manager
+            .apply(
+                prepared.change_set.change_set_id,
+                "alice".to_owned(),
+                prepared.change_set.digest,
+                prepared.prepared_change.preview_digest().to_owned(),
+                &Attribution::stdio(),
+                cancellation,
+            )
+            .await
     }
 
     /// A policy assigned to many devices is deployed to the one device that was
@@ -3540,6 +3691,83 @@ mod tests {
             error.to_string().contains("Prepare the deployment again"),
             "{error}"
         );
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+        assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
+        server.abort();
+    }
+
+    fn seeded_calls() -> Arc<Calls> {
+        let calls = Arc::new(Calls::default());
+        *calls.config_diff.lock().expect("diff") = "set security policies from-zone a".to_owned();
+        calls
+    }
+
+    /// Someone edits the policy after approval: apply previews again, sees a
+    /// different diff, and sends nothing.
+    #[tokio::test]
+    async fn a_preview_that_changed_after_approval_is_refused_and_nothing_is_sent() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = prepare_one(&manager, &cancellation).await;
+
+        *calls.config_diff.lock().expect("diff") =
+            "set security policies from-zone a policy any-any permit".to_owned();
+        let error = apply_prepared(&manager, prepared, &cancellation)
+            .await
+            .expect_err("a changed preview must be refused");
+
+        let rendered = error.to_string();
+        assert!(
+            rendered.contains("preview changed after approval"),
+            "{rendered}"
+        );
+        assert!(rendered.contains("device_results"), "{rendered}");
+        assert!(
+            !rendered.contains("any-any"),
+            "the diff text must not leak: {rendered}"
+        );
+        assert_eq!(calls.previews.load(Ordering::SeqCst), 2, "prepare + apply");
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+        assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
+        server.abort();
+    }
+
+    /// Job IDs, device names and messages differ on every preview. They must
+    /// not make an unchanged policy look drifted.
+    #[tokio::test]
+    async fn ids_and_messages_that_differ_between_previews_are_not_drift() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = prepare_one(&manager, &cancellation).await;
+
+        apply_prepared(&manager, prepared, &cancellation)
+            .await
+            .expect("an unchanged policy applies");
+
+        assert_eq!(calls.previews.load(Ordering::SeqCst), 2);
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 1);
+        server.abort();
+    }
+
+    /// If the second preview cannot be read, the deploy is refused outright.
+    #[tokio::test]
+    async fn a_failed_second_preview_refuses_the_deploy_before_anything_is_sent() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = prepare_one(&manager, &cancellation).await;
+
+        calls.preview_fails.store(true, Ordering::SeqCst);
+        let error = apply_prepared(&manager, prepared, &cancellation)
+            .await
+            .expect_err("an unreadable second preview must refuse the deploy");
+
+        assert!(error.to_string().contains("nothing was sent"), "{error}");
         assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
         assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
         server.abort();

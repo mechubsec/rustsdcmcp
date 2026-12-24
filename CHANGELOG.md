@@ -30,6 +30,12 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - A change set prepared by an earlier version holds a request with no targets. Apply now
   refuses it with an error telling the operator to prepare the deployment again. Nothing
   is sent.
+- Apply now checks a policy deploy for changes made after approval. Just before
+  submitting, it previews the same targets again and refuses, sending nothing, if the
+  device list, per-device status or per-device configuration diff differs from what was
+  approved, or if the second preview cannot be read. Job IDs, names and messages are
+  ignored. Previously the stored preview was compared with itself. README and
+  `docs/operations.md` no longer describe more than this.
 
 ## `v1.0.0` — 2026-12-20
 

@@ -2329,10 +2329,32 @@ impl SdcClient {
         let preview_request = PreviewRequest { policies };
         let deploy_request = DeployRequest::from(&preview_request);
         deploy_request.validate()?;
+        let (preview_id, preview) = self
+            .preview_policies(&preview_request, cancellation)
+            .await?;
+        let targets = prepared_targets(&preview_request)?;
+        SdcPreparedChange::new(
+            targets,
+            serde_json::to_value(deploy_request).map_err(|_| SdcError::Serialization)?,
+            preview,
+            preview_id,
+        )
+        .map_err(|error| SdcError::PreparedChange(error.to_string()))
+    }
+
+    /// Submit a batch preview, wait for it, and collect every device's result.
+    ///
+    /// Returns the preview job ID and the artifact that is digested at prepare
+    /// and compared again at apply.
+    pub async fn preview_policies(
+        &self,
+        preview_request: &PreviewRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<(String, Value), SdcError> {
         let response: PreviewResponse = self
             .post(
                 &["api", "v1", "policies", "preview"],
-                &preview_request,
+                preview_request,
                 cancellation,
             )
             .await?;
@@ -2354,19 +2376,14 @@ impl SdcClient {
             );
         }
 
-        let targets = prepared_targets(&preview_request)?;
-        let preview = serde_json::json!({
-            "preview_request": preview_request,
-            "status": status,
-            "device_results": device_results,
-        });
-        SdcPreparedChange::new(
-            targets,
-            serde_json::to_value(deploy_request).map_err(|_| SdcError::Serialization)?,
-            preview,
+        Ok((
             response.preview_id,
-        )
-        .map_err(|error| SdcError::PreparedChange(error.to_string()))
+            serde_json::json!({
+                "preview_request": preview_request,
+                "status": status,
+                "device_results": device_results,
+            }),
+        ))
     }
 
     /// Submit an exact prepared request to `POST /api/v1/policies/selective_deploy`

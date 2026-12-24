@@ -272,7 +272,8 @@ What it does and does not change:
 
 - The waiver is applied automatically when the change set is created. There is
   no waive tool, and the flow stays prepare → apply, identical to production.
-- Planning, the plan digest, drift detection, and apply-time revalidation all
+- Planning, the plan digest, drift detection (for a policy deploy, a second
+  preview at apply that must match the approved one), and apply-time revalidation all
   still run. Lab mode removes the *second reviewer*, not the change record.
 - **No approver is ever fabricated.** A waived change set records
   `approver: null` alongside `approval_waiver: "lab-mode"`, and carries a

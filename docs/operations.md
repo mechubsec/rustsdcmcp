@@ -412,12 +412,23 @@ There is no directly callable deploy tool.
 
 1. `prepare_sdc_policy_deploy` submits the exact preview request, polls its
    documented status to a terminal state, fetches each per-device CLI result,
-   and creates a change set binding the deploy request and preview digest.
+   and creates a change set binding the deploy request and preview digest. The
+   request names every device to deploy to or undeploy from; apply sends exactly
+   that list to `POST /api/v1/policies/selective_deploy`, never the batch
+   `/policies/deploy` endpoint, which deploys to every assigned device.
 2. A different authenticated principal calls `approve_sdc_change_set` with the
    exact plan digest before its TTL expires.
 3. The original owner calls `apply_sdc_change_set` with both digests.
 4. `mecmcp-changeset` revalidates ownership, approval, fingerprints, and policy
    signature before the SDC deploy request is submitted.
+   Immediately before it is submitted, the server previews the same targets
+   again and refuses the deploy, sending nothing, if the result differs from the
+   approved one or cannot be read. The comparison covers the request, the overall
+   preview status, each device's ID and status, and each device's `config_diff`
+   and format; job IDs, device names, messages and entry order are ignored. A
+   policy edited after approval therefore needs a new prepare and approval.
+   A change set prepared by an earlier version (its request names no target) is
+   refused; prepare it again.
 5. The server polls the deploy job. `COMPLETED` is success;
    `PARTIAL_SUCCESS`/`FAILED` are reconciled failures. Cancellation or deadline
    after submission is persisted as indeterminate.
