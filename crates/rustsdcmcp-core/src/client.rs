@@ -3061,14 +3061,14 @@ impl SdcError {
     ///
     /// True for every error that can only arise once the request was sent, or
     /// that cannot rule it out, which includes an unreadable reply, a lost
-    /// connection and any HTTP error other than a definitive rejection (the
-    /// choice policy deploy makes too). False for errors raised before
-    /// anything was sent -- validation, serialization, URL building, a refused
-    /// drift check -- which prove nothing was written.
+    /// connection, a server error and a 429, which SDC also answers when its own
+    /// response is too large. False for a refusal (400, 401, 403, 404, 409, 422)
+    /// and for errors raised before anything was sent -- validation,
+    /// serialization, URL building, a refused drift check.
     #[must_use]
     pub const fn write_may_have_landed(&self) -> bool {
         match self {
-            Self::Api { status, .. } => !matches!(status, 400 | 422),
+            Self::Api { status, .. } => !matches!(status, 400 | 401 | 403 | 404 | 409 | 422),
             Self::Transport
             | Self::BodyTransfer
             | Self::Timeout
@@ -3083,13 +3083,20 @@ impl SdcError {
         }
     }
 
+    /// Whether a failure that cannot have landed may be released without an
+    /// operator. A refusal other than 400 or 422 fails the operation but is left
+    /// for the operator to discard.
+    pub(crate) const fn releases_automatically(&self) -> bool {
+        self.is_definitive_rejection() || !matches!(self, Self::Api { .. })
+    }
+
     /// Settle the failure of one write whose request was issued.
     ///
     /// An error that may have landed ([`SdcError::write_may_have_landed`]) is
     /// recorded as indeterminate, with the error, and so any job ID it names,
-    /// in the reason. Any other error proves nothing was written, so it marks
-    /// the operation as refused before the write and fails it. The write is
-    /// never retried.
+    /// in the reason. Any other error fails the operation, and marks it as
+    /// refused before the write where [`SdcError::releases_automatically`]. The
+    /// write is never retried.
     ///
     /// # Errors
     ///
@@ -3107,7 +3114,10 @@ impl SdcError {
                 ),
             });
         }
-        refused_before_write.store(true, std::sync::atomic::Ordering::SeqCst);
+        refused_before_write.store(
+            self.releases_automatically(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
         Err(self)
     }
 }

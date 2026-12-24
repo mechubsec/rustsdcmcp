@@ -25,8 +25,11 @@ use std::sync::{
 };
 use tokio_util::sync::CancellationToken;
 
-/// Statuses that do not prove nothing landed (the policy-deploy choice).
-const NOT_DEFINITIVE: [u16; 8] = [401, 403, 404, 409, 429, 500, 502, 503];
+/// Statuses that do not prove nothing landed. SDC also answers 429 when its own
+/// response is too large, so a 429 can follow a write that worked.
+const NOT_DEFINITIVE: [u16; 4] = [429, 500, 502, 503];
+/// Ordinary refusals, such as a missing permission or a name in use.
+const REFUSED: [u16; 4] = [401, 403, 404, 409];
 /// Statuses after which nothing landed.
 const DEFINITIVE: [u16; 2] = [400, 422];
 
@@ -338,6 +341,22 @@ async fn a_definitive_rejection_is_still_a_discardable_failure() {
             (every_family(&base_url).await.iter())
                 .filter_map(|run| plain_failure_problem(run, &status.to_string())),
         );
+    }
+}
+
+/// A refusal fails the operation, so the operator can discard it with a tool, but
+/// it is not released automatically.
+#[tokio::test]
+async fn an_ordinary_refusal_is_a_failure_the_operator_can_discard() {
+    for status in REFUSED {
+        let (base_url, writes) = mock(status, r#"{"message":"no"}"#).await;
+        let runs = every_family(&base_url).await;
+        assert_no_problems(
+            runs.iter()
+                .filter(|run| run.result.is_ok() || run.refused_before_write)
+                .map(|run| format!("{} ({status}) got {:?}", run.family, run.result)),
+        );
+        assert_eq!(writes.load(Ordering::SeqCst), runs.len(), "never resent");
     }
 }
 

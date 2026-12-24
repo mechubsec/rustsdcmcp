@@ -380,7 +380,7 @@ impl DeviceTransaction for SdcTransaction {
             .await
         {
             Ok(deploy_id) => deploy_id,
-            Err(error) if error.is_definitive_rejection() => return Err(error),
+            Err(error) if !error.write_may_have_landed() => return Err(error),
             Err(error) => {
                 return Ok(CommitOutcome::Indeterminate {
                     reason: format!(
@@ -3932,13 +3932,15 @@ mod tests {
     /// Only a refusal that proves nothing was started fails the operation.
     #[tokio::test]
     async fn a_definitive_rejection_of_the_deploy_request_is_a_plain_failure() {
-        let (applied, calls, _, _) = apply_arranged(|calls| {
-            *calls.deploy_reply.lock().expect("reply") =
-                Some((400, json!({"message": "bad target"}).to_string()));
-        })
-        .await;
-        assert!(applied.is_err(), "{applied:?}");
-        assert_eq!(calls.deploys.load(Ordering::SeqCst), 1);
+        for status in [400, 401, 403, 404, 409, 422] {
+            let (applied, calls, _, _) = apply_arranged(|calls| {
+                *calls.deploy_reply.lock().expect("reply") =
+                    Some((status, json!({"message": "bad target"}).to_string()));
+            })
+            .await;
+            assert!(applied.is_err(), "{status}: {applied:?}");
+            assert_eq!(calls.deploys.load(Ordering::SeqCst), 1);
+        }
     }
 
     #[tokio::test]

@@ -580,7 +580,8 @@ impl DeviceTransaction for SdcDeviceSyncTransaction {
             // Refused before anything was sent: nothing happened, and the
             // coordinator may discard the operation rather than strand it.
             Err(DeviceSyncFailure::BeforeSubmit(error)) => {
-                self.refused_before_write.store(true, Ordering::SeqCst);
+                self.refused_before_write
+                    .store(error.releases_automatically(), Ordering::SeqCst);
                 Err(error)
             }
             // Accepted, outcome unlearned. `Failed` would be a claim that

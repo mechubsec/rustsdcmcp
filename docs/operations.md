@@ -436,8 +436,8 @@ There is no directly callable deploy tool.
    the request was sent is indeterminate and cannot be discarded: a partial
    result, an unreadable reply, a missing job ID, a poll error, a deadline or a
    cancellation. The deploy ID is kept in the recorded reason where there is one.
-   Only a definitive rejection (HTTP 400 or 422) fails the operation. Check SDC
-   before deploying again, then resolve the operation.
+   Only a refusal (HTTP 400, 401, 403, 404, 409 or 422) fails the operation. Check
+   SDC before deploying again, then resolve the operation.
 
 **A preview is a lower bound.** Before fix #66 (2026-08-12), this server
 requested preview results in CLI format, which SDC renders lossily: a parent
@@ -740,12 +740,14 @@ before anything was sent (validation, a refused drift check, a pre-write read)
 fails the operation and leaves it discardable. After the request was sent:
 
 - HTTP 400 or 422 on the write is a definitive rejection. The operation fails
-  and can be discarded.
+  and is released.
+- HTTP 401, 403, 404 or 409 is an ordinary refusal, such as a missing permission
+  or a name in use. The operation fails, and `discard_sdc_operation` clears it.
 - Any other error is indeterminate and cannot be discarded: an unreadable
   reply, a lost connection, a timeout, a cancellation, a server error, and also
-  401, 403, 404, 409 and 429, because a gateway can answer those for a request
-  SDC then acted on. For license, certificate and sync jobs the reason names the
-  job ID when SDC gave one, including when the poll failed or hit its deadline.
+  429, which SDC answers when its own response is too large. For license,
+  certificate and sync jobs the reason names the job ID when SDC gave one,
+  including when the poll failed or hit its deadline.
 - A write is never retried. Check SDC, then resolve the operation as below.
 
 ### Resolving an indeterminate operation

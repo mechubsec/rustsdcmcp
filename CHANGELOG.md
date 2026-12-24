@@ -42,7 +42,7 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   An unreadable reply, a reply without a job ID, a server error, a poll error, a
   timeout, a cancellation, or a job that ended partly done is now recorded as
   indeterminate with the deploy ID, so it cannot be discarded and deployed again by
-  mistake. Only a definitive rejection (HTTP 400 or 422) or a job on which every
+  mistake. Only a refusal (HTTP 400, 401, 403, 404, 409 or 422) or a job on which every
   device failed is a plain failure.
 - Success now needs a completed result for every approved device. A device that failed,
   was skipped or is missing, or a device that was not approved, no longer sits under an
@@ -50,12 +50,12 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   a named device.
 - A write that was sent is no longer recorded as failed when its outcome is unclear.
   This covers object, NAT, firewall policy, firewall rule, rule layout, IPS, license and
-  certificate writes and device inventory sync. A lost connection, a server error, a 401,
-  403, 404, 409 or 429 reply, a failed poll, a deadline or a cancellation after the
-  request went out is now recorded as indeterminate, so it cannot be discarded and
-  repeated by mistake. Only a definitive rejection (HTTP 400 or 422), or an error before
-  anything was sent, is a plain failure. License, certificate and sync reasons now name
-  the job ID, which was previously lost.
+  certificate writes and device inventory sync. A lost connection, a server error, a 429
+  reply, a failed poll, a deadline or a cancellation after the request went out is now
+  recorded as indeterminate, so it cannot be discarded and repeated by mistake. A refusal
+  (HTTP 400, 401, 403, 404, 409 or 422), or an error before anything was sent, is still a
+  plain failure. License, certificate and sync reasons now name the job ID, which was
+  previously lost.
 
 ## `v1.0.0` — 2026-12-20
 
