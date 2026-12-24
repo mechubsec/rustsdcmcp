@@ -1518,20 +1518,7 @@ impl DeviceTransaction for SdcIpsTransaction {
                             reason: format!("{summary}. Check SDC, then resolve this operation"),
                         });
                     }
-                    return match error {
-                        SdcError::Cancelled
-                        | SdcError::Timeout
-                        | SdcError::MutationOutcomeUnknown => Ok(CommitOutcome::Indeterminate {
-                            reason: "SDC IPS write was submitted but its outcome was not observed"
-                                .to_owned(),
-                        }),
-                        error => {
-                            if definitive {
-                                self.refused_before_write.store(true, Ordering::SeqCst);
-                            }
-                            Err(error)
-                        }
-                    };
+                    return error.settle_failed_write("SDC IPS write", &self.refused_before_write);
                 }
             }
         }

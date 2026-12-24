@@ -367,18 +367,19 @@ pub enum DeviceSyncFailure {
 impl DeviceSyncFailure {
     /// Classify an error raised while issuing the POST.
     ///
-    /// `MutationOutcomeUnknown` means SDC answered 2xx and the body could not be
-    /// read — the sync may be running. A cancellation after dispatch is the same
-    /// shape. Calling either "before submit" would record a running sync as
-    /// failed, which is the regression this exists to prevent.
+    /// Any error that may mean the sync was accepted
+    /// ([`SdcError::write_may_have_landed`]) is `AfterSubmit`: an unreadable
+    /// 2xx, a lost connection, a timeout or a 5xx all leave a sync that may be
+    /// running. Calling any of them "before submit" would record a running sync
+    /// as failed, which is the regression this exists to prevent.
     pub(crate) fn from_submit(error: SdcError) -> Self {
-        match error {
-            SdcError::MutationOutcomeUnknown | SdcError::Cancelled => Self::AfterSubmit {
+        if error.write_may_have_landed() {
+            return Self::AfterSubmit {
                 sync_id: None,
                 source: error,
-            },
-            other => Self::BeforeSubmit(other),
+            };
         }
+        Self::BeforeSubmit(error)
     }
 }
 
@@ -578,7 +579,10 @@ impl DeviceTransaction for SdcDeviceSyncTransaction {
             }
             // Refused before anything was sent: nothing happened, and the
             // coordinator may discard the operation rather than strand it.
-            Err(DeviceSyncFailure::BeforeSubmit(error)) => Err(error),
+            Err(DeviceSyncFailure::BeforeSubmit(error)) => {
+                self.refused_before_write.store(true, Ordering::SeqCst);
+                Err(error)
+            }
             // Accepted, outcome unlearned. `Failed` would be a claim that
             // nothing happened; SDC may be syncing right now. The `sync_id`
             // travels with the record because it is the only handle an operator

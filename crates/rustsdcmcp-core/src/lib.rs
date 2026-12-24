@@ -21,6 +21,8 @@ mod redact;
 mod rule_layout;
 mod rule_write;
 mod template_check;
+#[cfg(test)]
+mod write_outcome_tests;
 
 pub use catalog::{ResourceKind, WritableResource};
 pub use change::{
