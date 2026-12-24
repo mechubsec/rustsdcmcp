@@ -210,6 +210,7 @@ seccomp posture, and replacing it wholesale silently loses that.
 `--allow-insecure-bind` permits the plaintext listener on a non-loopback
 address. A lab rig accepts this; a real deployment should use `--tls-cert` and
 `--tls-key` instead and omit the insecure flag.
+After renewing the pair, send the service a SIGHUP; no restart is needed.
 
 `--allowed-host` lists the server authorities clients dial — the HTTP Host
 header, here `192.0.2.10` or `192.0.2.10:30032`. `--allowed-origin` lists the

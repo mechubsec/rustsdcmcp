@@ -11,6 +11,16 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Added
+
+- SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
+  restart (mechubsec/mecmcp#697). New handshakes get the new pair and open connections
+  stay up. If the new pair is unusable the old one keeps serving and an error is logged.
+
+### Changed
+
+- Dependency: mecmcp v0.39.0 -> v0.41.0.
+
 ## `v1.0.0` — 2026-12-20
 
 The tool surface is unchanged at 81.
