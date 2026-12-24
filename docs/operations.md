@@ -732,6 +732,22 @@ process did not observe a terminal state. Reconcile it using
 planning another deployment. Then record the result with
 `rustsdcmcp state resolve` (see "Resolving an indeterminate operation").
 
+### What a write records once it was sent
+
+This applies to every write tool: object, NAT, firewall policy, firewall rule,
+rule layout, IPS, license and certificate, and device inventory sync. An error
+before anything was sent (validation, a refused drift check, a pre-write read)
+fails the operation and leaves it discardable. After the request was sent:
+
+- HTTP 400 or 422 on the write is a definitive rejection. The operation fails
+  and can be discarded.
+- Any other error is indeterminate and cannot be discarded: an unreadable
+  reply, a lost connection, a timeout, a cancellation, a server error, and also
+  401, 403, 404, 409 and 429, because a gateway can answer those for a request
+  SDC then acted on. For license, certificate and sync jobs the reason names the
+  job ID when SDC gave one, including when the poll failed or hit its deadline.
+- A write is never retried. Check SDC, then resolve the operation as below.
+
 ### Resolving an indeterminate operation
 
 `discard_sdc_operation` refuses an `Indeterminate` operation, so it keeps

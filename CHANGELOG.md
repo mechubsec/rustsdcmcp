@@ -48,6 +48,14 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   was skipped or is missing, or a device that was not approved, no longer sits under an
   overall success. Prepare also refuses a preview that shows no completed result for
   a named device.
+- A write that was sent is no longer recorded as failed when its outcome is unclear.
+  This covers object, NAT, firewall policy, firewall rule, rule layout, IPS, license and
+  certificate writes and device inventory sync. A lost connection, a server error, a 401,
+  403, 404, 409 or 429 reply, a failed poll, a deadline or a cancellation after the
+  request went out is now recorded as indeterminate, so it cannot be discarded and
+  repeated by mistake. Only a definitive rejection (HTTP 400 or 422), or an error before
+  anything was sent, is a plain failure. License, certificate and sync reasons now name
+  the job ID, which was previously lost.
 
 ## `v1.0.0` — 2026-12-20
 
