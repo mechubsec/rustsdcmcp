@@ -1710,7 +1710,7 @@ impl SdcClient {
     ) -> Result<(String, DeploymentStatus), SdcError> {
         self.run_device_job(
             JobKind::InstallLicense,
-            "install_license",
+            &["api", "v1", "devices", device_uuid, "install_license"],
             device_uuid,
             body,
             cancellation,
@@ -1731,7 +1731,13 @@ impl SdcClient {
     ) -> Result<(String, DeploymentStatus), SdcError> {
         self.run_device_job(
             JobKind::InstallCaCertificate,
-            "install_ca_certificate",
+            &[
+                "api",
+                "v1",
+                "devices",
+                device_uuid,
+                "install_ca_certificate",
+            ],
             device_uuid,
             body,
             cancellation,
@@ -1752,7 +1758,13 @@ impl SdcClient {
     ) -> Result<(String, DeploymentStatus), SdcError> {
         self.run_device_job(
             JobKind::InstallLocalCertificate,
-            "install_local_certificate",
+            &[
+                "api",
+                "v1",
+                "devices",
+                device_uuid,
+                "install_local_certificate",
+            ],
             device_uuid,
             body,
             cancellation,
@@ -1773,7 +1785,7 @@ impl SdcClient {
     ) -> Result<(String, DeploymentStatus), SdcError> {
         self.run_device_job(
             JobKind::DeleteCertificate,
-            "delete_certificate",
+            &["api", "v1", "devices", device_uuid, "delete_certificate"],
             device_uuid,
             body,
             cancellation,
@@ -1790,7 +1802,7 @@ impl SdcClient {
     async fn run_device_job(
         &self,
         kind: JobKind,
-        action: &str,
+        path: &[&str],
         device_uuid: &str,
         body: &Value,
         cancellation: &CancellationToken,
@@ -1798,12 +1810,7 @@ impl SdcClient {
         validate_atom("device_uuid", device_uuid)?;
         validate_object_body(body)?;
         let reply = self
-            .send_write(
-                Method::POST,
-                &["api", "v1", "devices", device_uuid, action],
-                Some(body),
-                cancellation,
-            )
+            .send_write(Method::POST, path, Some(body), cancellation)
             .await?;
         let job_id = reply
             .get("deploy_id")
