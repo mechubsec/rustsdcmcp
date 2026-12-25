@@ -11,6 +11,11 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v1.1.0` — 2026-12-24
+
+The tool surface is unchanged at 81. This is a security release: upgrade before applying
+any policy deploy.
+
 ### Added
 
 - SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
@@ -19,7 +24,7 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Changed
 
-- Dependency: mecmcp v0.39.0 -> v0.41.0.
+- Dependencies: mecmcp v0.39.0 -> v0.41.0, junos-catalog v3.2.1 -> v3.2.2.
 
 ### Security
 
@@ -35,9 +40,9 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - Apply now checks a policy deploy for changes made after approval. Just before
   submitting, it previews the same targets again and refuses, sending nothing, if the
   device list, per-device status or per-device configuration diff differs from what was
-  approved, or if the second preview cannot be read. Job IDs, names, messages
-  and the spacing between XML tags are ignored. Previously the stored preview was compared with itself. README and
-  `docs/operations.md` no longer describe more than this.
+  approved, or if the second preview cannot be read. Job IDs, names, messages and the
+  spacing between XML tags are ignored. Previously the stored preview was compared with
+  itself. README and `docs/operations.md` no longer describe more than this.
 - A deploy that was sent is no longer recorded as failed when its outcome is unclear.
   An unreadable reply, a reply without a job ID, a server error, a poll error, a
   timeout, a cancellation, or a job that ended partly done is now recorded as

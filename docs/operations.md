@@ -3,7 +3,7 @@
 ## Artifact boundary
 
 Every archive is commit-addressed. It is named
-`rustsdcmcp_1.0.0.YYYYMMDD.<source-commit-12>_amd64.tar.gz` and is paired
+`rustsdcmcp_1.1.0.YYYYMMDD.<source-commit-12>_amd64.tar.gz` and is paired
 with a sibling `.sha256` file under `dist/<full-source-commit>/`. Select the
 approved full source commit explicitly; never glob across `dist/`. The checksum
 contains the archive basename, so verify it from that commit directory:
@@ -425,8 +425,11 @@ There is no directly callable deploy tool.
    again and refuses the deploy, sending nothing, if the result differs from the
    approved one or cannot be read. The comparison covers the request, the overall
    preview status, each device's ID and status, and each device's `config_diff`
-   and format; job IDs, device names, messages, entry order and spacing between XML tags are ignored. A
-   policy edited after approval therefore needs a new prepare and approval.
+   and format; job IDs, device names, messages, entry order and spacing
+   between XML tags are ignored. A policy edited after approval therefore needs a
+   new prepare and approval.
+   SDC unassigns a device from the policy when it undeploys it. Assign the device
+   again in SDC before preparing another deploy to it.
    A change set prepared by an earlier version (its request names no target) is
    refused; prepare it again.
 5. The server polls the selective-deploy job. It reports success only when the
