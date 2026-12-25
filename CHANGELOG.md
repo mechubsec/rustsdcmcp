@@ -42,7 +42,9 @@ any policy deploy.
   device list, per-device status or per-device configuration diff differs from what was
   approved, or if the second preview cannot be read. Job IDs, names, messages and the
   spacing between XML tags are ignored. Previously the stored preview was compared with
-  itself. README and `docs/operations.md` no longer describe more than this.
+  itself. README and `docs/operations.md` no longer describe more than this. A deploy
+  refused this way, or rejected by SDC with HTTP 400 or 422, is discarded automatically,
+  so it does not block the tenant.
 - A deploy that was sent is no longer recorded as failed when its outcome is unclear.
   An unreadable reply, a reply without a job ID, a server error, a poll error, a
   timeout, a cancellation, or a job that ended partly done is now recorded as

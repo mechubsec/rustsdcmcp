@@ -785,7 +785,8 @@ records what you established about SDC:
 
 ### Recovering from a failed deploy
 
-A failed deploy leaves an operation that refuses every later apply on the tenant
+A deploy refused before anything was sent, or rejected with HTTP 400 or 422, is
+discarded automatically. Any other failed deploy leaves an operation that refuses every later apply on the tenant
 with "the device already has an active or unreconciled operation". Clear it with
 `discard_sdc_operation`, supplying the operation id and its expected
 fingerprint from the change-set state. Only the operation's owner may discard

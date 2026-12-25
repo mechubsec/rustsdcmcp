@@ -17,7 +17,14 @@ use mecmcp_changeset::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Classifies change-control surfaces. Out-of-band kinds never take the
@@ -275,6 +282,7 @@ pub struct SdcTransaction {
     client: SdcClient,
     expected_preview_digest: String,
     cancellation: CancellationToken,
+    refused_before_write: Arc<AtomicBool>,
 }
 
 impl SdcTransaction {
@@ -289,7 +297,15 @@ impl SdcTransaction {
             client,
             expected_preview_digest: expected_preview_digest.into(),
             cancellation,
+            refused_before_write: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Whether the last commit was refused with nothing deployed, so its
+    /// operation may be discarded without an operator.
+    #[must_use]
+    pub fn refused_before_write(&self) -> bool {
+        self.refused_before_write.load(Ordering::SeqCst)
     }
 }
 
@@ -365,6 +381,8 @@ impl DeviceTransaction for SdcTransaction {
         _attribution: &Attribution,
         options: &CommitOptions,
     ) -> Result<CommitOutcome, Self::Error> {
+        // Until the deploy is submitted, every error is a refusal with nothing sent.
+        self.refused_before_write.store(true, Ordering::SeqCst);
         if options.confirm_timeout.is_some() {
             return Err(SdcError::InvalidInput(
                 "SDC does not support confirmed deployment",
@@ -405,13 +423,18 @@ impl DeviceTransaction for SdcTransaction {
         // From here the request may take effect, so only a definitive rejection
         // may fail the operation. Anything else leaves it indeterminate, with the
         // deploy ID where there is one, so it cannot be discarded and redeployed.
+        self.refused_before_write.store(false, Ordering::SeqCst);
         let deploy_id = match self
             .client
             .submit_deploy(&request, &self.cancellation)
             .await
         {
             Ok(deploy_id) => deploy_id,
-            Err(error) if !error.write_may_have_landed() => return Err(error),
+            Err(error) if !error.write_may_have_landed() => {
+                self.refused_before_write
+                    .store(error.releases_automatically(), Ordering::SeqCst);
+                return Err(error);
+            }
             Err(error) => {
                 return Ok(CommitOutcome::Indeterminate {
                     reason: format!(
@@ -2970,7 +2993,7 @@ impl ChangeManager {
             )
             .await
             .map_err(|error| SdcError::ChangeControl(error.to_string()))?;
-        let outcome = self
+        let outcome = match self
             .coordinator
             .commit_operation(
                 &operation_id,
@@ -2985,7 +3008,32 @@ impl ChangeManager {
                 cancellation,
             )
             .await
-            .map_err(|error| SdcError::ChangeControl(error.to_string()))?;
+        {
+            Ok(outcome) => outcome,
+            Err(error) if !transaction.refused_before_write() => {
+                return Err(SdcError::ChangeControl(error.to_string()));
+            }
+            Err(error) => {
+                let detail = match self
+                    .coordinator
+                    .discard_operation(
+                        &operation_id,
+                        &self.tenant,
+                        &owner,
+                        &expected_preview_digest,
+                        &transaction,
+                        cancellation,
+                    )
+                    .await
+                {
+                    Ok(_) => "the planned deploy was discarded".to_owned(),
+                    Err(discard_error) => format!(
+                        "the planned deploy also could not be discarded and needs manual resolution: {discard_error}"
+                    ),
+                };
+                return Err(SdcError::ChangeControl(format!("{error}; {detail}")));
+            }
+        };
         Ok(ApplyResult {
             operation_id,
             preview,
@@ -3908,6 +3956,43 @@ mod tests {
         assert!(error.to_string().contains("nothing was sent"), "{error}");
         assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
         assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
+        server.abort();
+    }
+
+    /// A refusal that sent nothing must not block the tenant: the next approved
+    /// deploy goes through with no manual discard.
+    #[tokio::test]
+    async fn a_deploy_refused_before_sending_does_not_block_the_next_one() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+
+        let drifted = prepare_one(&manager, &cancellation).await;
+        *calls.config_diff.lock().expect("diff") = "set security policies changed".to_owned();
+        apply_prepared(&manager, drifted, &cancellation)
+            .await
+            .expect_err("drift");
+
+        let unreadable = prepare_one(&manager, &cancellation).await;
+        calls.preview_fails.store(true, Ordering::SeqCst);
+        let error = apply_prepared(&manager, unreadable, &cancellation)
+            .await
+            .expect_err("unreadable second preview");
+        assert!(error.to_string().contains("was discarded"), "{error}");
+        calls.preview_fails.store(false, Ordering::SeqCst);
+
+        *calls.deploy_reply.lock().expect("reply") = Some((400, "{}".to_owned()));
+        let rejected = prepare_one(&manager, &cancellation).await;
+        apply_prepared(&manager, rejected, &cancellation)
+            .await
+            .expect_err("SDC rejects the request");
+        *calls.deploy_reply.lock().expect("reply") = None;
+
+        let valid = prepare_one(&manager, &cancellation).await;
+        apply_prepared(&manager, valid, &cancellation)
+            .await
+            .expect("the earlier refusals left nothing behind");
         server.abort();
     }
 
