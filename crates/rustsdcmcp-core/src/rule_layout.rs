@@ -559,20 +559,11 @@ impl DeviceTransaction for SdcFirewallRuleLayoutTransaction {
                 job_id: None,
                 details: Some(format!("SDC {} completed", staged.action().as_str())),
             }),
-            Err(SdcError::Cancelled | SdcError::Timeout | SdcError::MutationOutcomeUnknown) => {
-                Ok(CommitOutcome::Indeterminate {
-                    reason: "SDC firewall rule layout write was submitted but its outcome was not observed"
-                        .to_owned(),
-                })
-            }
-            Err(error) => {
-                // A definitive validation rejection means nothing landed, so the
-                // operation is safe to discard instead of wedging later applies.
-                if error.is_definitive_rejection() {
-                    self.refused_before_write.store(true, Ordering::SeqCst);
-                }
-                Err(error)
-            }
+            // Anything that may have landed is indeterminate; only an error that
+            // proves nothing was sent, or a definitive rejection, fails the write
+            // and leaves it discardable.
+            Err(error) => error
+                .settle_failed_write("SDC firewall rule layout write", &self.refused_before_write),
         }
     }
 

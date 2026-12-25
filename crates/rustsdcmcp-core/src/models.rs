@@ -188,35 +188,97 @@ pub struct PreviewRequest {
     pub policies: Vec<PolicyOperation>,
 }
 
-/// Policy reference accepted by batch deploy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PolicyEntry {
-    /// Policy UUID.
-    pub policy_id: String,
-    /// Policy family.
-    pub policy_type: PolicyType,
-}
-
-/// Exact batch deploy request.
+/// Exact selective-deploy request (`POST /api/v1/policies/selective_deploy`).
+///
+/// It carries the same per-policy entries as the preview, so a deploy names
+/// exactly the targets that were previewed and approved. `unassign_on_undeploy`
+/// is deliberately never sent: it defaults to `false` in the pinned spec.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeployRequest {
-    /// Policies whose current assignments SDC should deploy.
-    pub policies: Vec<PolicyEntry>,
+    /// Policies, each with the deploy and undeploy targets to act on.
+    pub policies: Vec<PolicyOperation>,
+}
+
+impl DeployRequest {
+    /// Refuse a request that could act beyond named, supported targets.
+    ///
+    /// The pinned spec says one request holds one policy type. A policy with no
+    /// target is refused because it is the shape an old (pre-selective) change
+    /// set carries, and the platform may read an empty list as "everything".
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::SdcError::InvalidInput`] or
+    /// [`crate::SdcError::PreparedChange`] when the request is not exact.
+    pub fn validate(&self) -> Result<(), crate::SdcError> {
+        let mut family = None;
+        for policy in &self.policies {
+            if policy.deploy_targets.is_empty() && policy.undeploy_targets.is_empty() {
+                return Err(crate::SdcError::PreparedChange(
+                    "deploy request names no target for a policy; change sets prepared before \
+                     targeted deployment existed are refused because they would deploy to \
+                     every assigned device. Prepare the deployment again"
+                        .to_owned(),
+                ));
+            }
+            validate_deploy_targets(&policy.deploy_targets)?;
+            validate_deploy_targets(&policy.undeploy_targets)?;
+            if *family.get_or_insert(policy.policy_type) != policy.policy_type {
+                return Err(crate::SdcError::InvalidInput(
+                    "one deploy request can hold only one policy type (firewall or NAT)",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Every device a request names, to deploy to or undeploy from.
+#[must_use]
+pub fn target_device_ids(policies: &[PolicyOperation]) -> std::collections::BTreeSet<&str> {
+    policies
+        .iter()
+        .flat_map(|policy| policy.deploy_targets.iter().chain(&policy.undeploy_targets))
+        .map(|target| target.target_id.as_str())
+        .collect()
+}
+
+impl JobStatus {
+    /// Why this job does not show every named device completed, one line each.
+    ///
+    /// A named device with no entry, a device whose status is anything but
+    /// completed, and a device nobody named all count. An empty list is the only
+    /// answer that means "every approved target finished".
+    #[must_use]
+    pub fn device_problems(&self, named: &std::collections::BTreeSet<&str>) -> Vec<String> {
+        let mut problems = Vec::new();
+        for device in named {
+            if !self
+                .device_deployment_status
+                .iter()
+                .any(|entry| entry.device_id == *device)
+            {
+                problems.push(format!("{device}: no result"));
+            }
+        }
+        // Every entry counts: a device listed twice must not hide its failure.
+        for entry in &self.device_deployment_status {
+            let device = entry.device_id.as_str();
+            if !named.contains(device) {
+                problems.push(format!("{device}: not an approved target"));
+            } else if entry.status != DeviceDeploymentStatus::Completed {
+                problems.push(format!("{device}: {}", entry.status.as_wire()));
+            }
+        }
+        problems
+    }
 }
 
 impl From<&PreviewRequest> for DeployRequest {
     fn from(preview: &PreviewRequest) -> Self {
         Self {
-            policies: preview
-                .policies
-                .iter()
-                .map(|policy| PolicyEntry {
-                    policy_id: policy.policy_id.clone(),
-                    policy_type: policy.policy_type,
-                })
-                .collect(),
+            policies: preview.policies.clone(),
         }
     }
 }
@@ -413,12 +475,6 @@ pub struct JobStatus {
 #[derive(Debug, Deserialize)]
 pub(crate) struct PreviewResponse {
     pub(crate) preview_id: String,
-}
-
-/// Deploy submission response.
-#[derive(Debug, Deserialize)]
-pub(crate) struct DeployResponse {
-    pub(crate) deploy_id: String,
 }
 
 /// NAT write operation type.

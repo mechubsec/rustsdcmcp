@@ -11,6 +11,11 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v1.1.0` — 2026-12-24
+
+The tool surface is unchanged at 81. This is a security release: upgrade before applying
+any policy deploy.
+
 ### Added
 
 - SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
@@ -19,7 +24,46 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Changed
 
-- Dependency: mecmcp v0.39.0 -> v0.41.0.
+- Dependencies: mecmcp v0.39.0 -> v0.41.0, junos-catalog v3.2.1 -> v3.2.2.
+
+### Security
+
+- Policy deploys now go to the devices that were previewed and approved, and no others.
+  Apply used to send only the policy ID to the batch deploy endpoint, which deploys a
+  policy to every device assigned to it. It now sends the approved deploy and undeploy
+  targets to `POST /api/v1/policies/selective_deploy` and polls the selective-deploy job.
+  `get_sdc_deploy_status` and `get_sdc_deploy_device_result` read selective-deploy jobs
+  too, so look up deploy IDs from earlier versions in SDC itself.
+- A change set prepared by an earlier version holds a request with no targets. Apply now
+  refuses it with an error telling the operator to prepare the deployment again. Nothing
+  is sent.
+- Apply now checks a policy deploy for changes made after approval. Just before
+  submitting, it previews the same targets again and refuses, sending nothing, if the
+  device list, per-device status or per-device configuration diff differs from what was
+  approved, or if the second preview cannot be read. Job IDs, names, messages,
+  and the spacing and field order of XML diffs are ignored; rule order is not.
+  Previously the stored preview was compared with itself. README and
+  `docs/operations.md` no longer describe more than this. A deploy refused this way, or
+  rejected by SDC with HTTP 400 or 422, is discarded automatically, so it does not block
+  the tenant.
+- A deploy that was sent is no longer recorded as failed when its outcome is unclear.
+  An unreadable reply, a reply without a job ID, a server error, a poll error, a
+  timeout, a cancellation, or a job that ended partly done is now recorded as
+  indeterminate with the deploy ID, so it cannot be discarded and deployed again by
+  mistake. Only a refusal (HTTP 400, 401, 403, 404, 409 or 422) or a job on which every
+  device failed is a plain failure.
+- Success now needs a completed result for every approved device. A device that failed,
+  was skipped or is missing, or a device that was not approved, no longer sits under an
+  overall success. Prepare also refuses a preview that shows no completed result for
+  a named device.
+- A write that was sent is no longer recorded as failed when its outcome is unclear.
+  This covers object, NAT, firewall policy, firewall rule, rule layout, IPS, license and
+  certificate writes and device inventory sync. A lost connection, a server error, a 429
+  reply, a failed poll, a deadline or a cancellation after the request went out is now
+  recorded as indeterminate, so it cannot be discarded and repeated by mistake. A refusal
+  (HTTP 400, 401, 403, 404, 409 or 422), or an error before anything was sent, is still a
+  plain failure. License, certificate and sync reasons now name the job ID, which was
+  previously lost.
 
 ## `v1.0.0` — 2026-12-20
 

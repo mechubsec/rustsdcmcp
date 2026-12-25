@@ -6,8 +6,7 @@
 use crate::{
     DeployRequest, DeploymentStatus, DeviceConfigSection, ImageJob, JobStatus, ListRequest,
     ListRequestError, PolicyOperation, PreviewRequest, ResourceKind, SdcConfig, SdcPreparedChange,
-    SdcPreparedTarget, TenantScope, WritableResource,
-    models::{DeployResponse, PreviewResponse},
+    SdcPreparedTarget, TenantScope, WritableResource, models::PreviewResponse,
 };
 use futures::StreamExt as _;
 use mecmcp_secret::OutboundSecret;
@@ -1701,162 +1700,131 @@ impl SdcClient {
     /// # Errors
     ///
     /// Returns an error when the device_uuid or body is invalid, or when the
-    /// SDC request or polling fails.
+    /// SDC request or polling fails. Once SDC has accepted the request, every
+    /// failure is one for which [`SdcError::write_may_have_landed`] is true.
     pub async fn install_license(
         &self,
         device_uuid: &str,
         body: &Value,
         cancellation: &CancellationToken,
     ) -> Result<(String, DeploymentStatus), SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
-        validate_object_body(body)?;
-        let response_value = self
-            .send_write(
-                Method::POST,
-                &["api", "v1", "devices", device_uuid, "install_license"],
-                Some(body),
-                cancellation,
-            )
-            .await?;
-        let response: JobStatus =
-            serde_json::from_value(response_value).map_err(|_| SdcError::Serialization)?;
-        let job_id = response
-            .deploy_id
-            .as_ref()
-            .ok_or(SdcError::InvalidInput(
-                "install_license response missing job id",
-            ))?
-            .clone();
-        validate_atom("job_id", &job_id)?;
-        let status = self
-            .poll_job(JobKind::InstallLicense, &job_id, cancellation)
-            .await?;
-        Ok((job_id, status.status))
+        self.run_device_job(
+            JobKind::InstallLicense,
+            &["api", "v1", "devices", device_uuid, "install_license"],
+            device_uuid,
+            body,
+            cancellation,
+        )
+        .await
     }
 
     /// Install a CA certificate on a device and poll until the operation completes.
     ///
     /// # Errors
     ///
-    /// Returns an error when the device_uuid or body is invalid, or when the
-    /// SDC request or polling fails.
+    /// As [`SdcClient::install_license`].
     pub async fn install_ca_certificate(
         &self,
         device_uuid: &str,
         body: &Value,
         cancellation: &CancellationToken,
     ) -> Result<(String, DeploymentStatus), SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
-        validate_object_body(body)?;
-        let response_value = self
-            .send_write(
-                Method::POST,
-                &[
-                    "api",
-                    "v1",
-                    "devices",
-                    device_uuid,
-                    "install_ca_certificate",
-                ],
-                Some(body),
-                cancellation,
-            )
-            .await?;
-        let response: JobStatus =
-            serde_json::from_value(response_value).map_err(|_| SdcError::Serialization)?;
-        let job_id = response
-            .deploy_id
-            .as_ref()
-            .ok_or(SdcError::InvalidInput(
-                "install_ca_certificate response missing job id",
-            ))?
-            .clone();
-        validate_atom("job_id", &job_id)?;
-        let status = self
-            .poll_job(JobKind::InstallCaCertificate, &job_id, cancellation)
-            .await?;
-        Ok((job_id, status.status))
+        self.run_device_job(
+            JobKind::InstallCaCertificate,
+            &[
+                "api",
+                "v1",
+                "devices",
+                device_uuid,
+                "install_ca_certificate",
+            ],
+            device_uuid,
+            body,
+            cancellation,
+        )
+        .await
     }
 
     /// Install a local certificate on a device and poll until the operation completes.
     ///
     /// # Errors
     ///
-    /// Returns an error when the device_uuid or body is invalid, or when the
-    /// SDC request or polling fails.
+    /// As [`SdcClient::install_license`].
     pub async fn install_local_certificate(
         &self,
         device_uuid: &str,
         body: &Value,
         cancellation: &CancellationToken,
     ) -> Result<(String, DeploymentStatus), SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
-        validate_object_body(body)?;
-        let response_value = self
-            .send_write(
-                Method::POST,
-                &[
-                    "api",
-                    "v1",
-                    "devices",
-                    device_uuid,
-                    "install_local_certificate",
-                ],
-                Some(body),
-                cancellation,
-            )
-            .await?;
-        let response: JobStatus =
-            serde_json::from_value(response_value).map_err(|_| SdcError::Serialization)?;
-        let job_id = response
-            .deploy_id
-            .as_ref()
-            .ok_or(SdcError::InvalidInput(
-                "install_local_certificate response missing job id",
-            ))?
-            .clone();
-        validate_atom("job_id", &job_id)?;
-        let status = self
-            .poll_job(JobKind::InstallLocalCertificate, &job_id, cancellation)
-            .await?;
-        Ok((job_id, status.status))
+        self.run_device_job(
+            JobKind::InstallLocalCertificate,
+            &[
+                "api",
+                "v1",
+                "devices",
+                device_uuid,
+                "install_local_certificate",
+            ],
+            device_uuid,
+            body,
+            cancellation,
+        )
+        .await
     }
 
     /// Delete a certificate from a device and poll until the operation completes.
     ///
     /// # Errors
     ///
-    /// Returns an error when the device_uuid or body is invalid, or when the
-    /// SDC request or polling fails.
+    /// As [`SdcClient::install_license`].
     pub async fn delete_certificate(
         &self,
         device_uuid: &str,
         body: &Value,
         cancellation: &CancellationToken,
     ) -> Result<(String, DeploymentStatus), SdcError> {
+        self.run_device_job(
+            JobKind::DeleteCertificate,
+            &["api", "v1", "devices", device_uuid, "delete_certificate"],
+            device_uuid,
+            body,
+            cancellation,
+        )
+        .await
+    }
+
+    /// POST one device job once, then poll it to a terminal status.
+    ///
+    /// Nothing is sent unless the identifier and body validate. After the
+    /// request is sent a reply without a usable job ID is
+    /// [`SdcError::MutationOutcomeUnknown`], and a failed or abandoned poll is
+    /// [`SdcError::JobSubmitted`], which carries the job ID.
+    async fn run_device_job(
+        &self,
+        kind: JobKind,
+        path: &[&str],
+        device_uuid: &str,
+        body: &Value,
+        cancellation: &CancellationToken,
+    ) -> Result<(String, DeploymentStatus), SdcError> {
         validate_atom("device_uuid", device_uuid)?;
         validate_object_body(body)?;
-        let response_value = self
-            .send_write(
-                Method::POST,
-                &["api", "v1", "devices", device_uuid, "delete_certificate"],
-                Some(body),
-                cancellation,
-            )
+        let reply = self
+            .send_write(Method::POST, path, Some(body), cancellation)
             .await?;
-        let response: JobStatus =
-            serde_json::from_value(response_value).map_err(|_| SdcError::Serialization)?;
-        let job_id = response
-            .deploy_id
-            .as_ref()
-            .ok_or(SdcError::InvalidInput(
-                "delete_certificate response missing job id",
-            ))?
-            .clone();
-        validate_atom("job_id", &job_id)?;
+        let job_id = reply
+            .get("deploy_id")
+            .and_then(Value::as_str)
+            .filter(|job_id| validate_atom("job_id", job_id).is_ok())
+            .ok_or(SdcError::MutationOutcomeUnknown)?
+            .to_owned();
         let status = self
-            .poll_job(JobKind::DeleteCertificate, &job_id, cancellation)
-            .await?;
+            .poll_job(kind, &job_id, cancellation)
+            .await
+            .map_err(|source| SdcError::JobSubmitted {
+                job_id: job_id.clone(),
+                source: Box::new(source),
+            })?;
         Ok((job_id, status.status))
     }
 
@@ -2259,7 +2227,7 @@ impl SdcClient {
     ) -> Result<JobStatus, SdcError> {
         validate_atom("deploy_id", deploy_id)?;
         self.get(
-            &["api", "v1", "policies", "deploy", deploy_id],
+            &["api", "v1", "policies", "selective_deploy", deploy_id],
             &[],
             cancellation,
         )
@@ -2296,7 +2264,13 @@ impl SdcClient {
         validate_atom("device_id", device_id)?;
         self.get(
             &[
-                "api", "v1", "policies", "deploy", deploy_id, "devices", device_id,
+                "api",
+                "v1",
+                "policies",
+                "selective_deploy",
+                deploy_id,
+                "devices",
+                device_id,
             ],
             &[("format", "CLI")],
             cancellation,
@@ -2312,10 +2286,34 @@ impl SdcClient {
     ) -> Result<SdcPreparedChange, SdcError> {
         validate_policy_operations(&policies)?;
         let preview_request = PreviewRequest { policies };
+        let deploy_request = DeployRequest::from(&preview_request);
+        deploy_request.validate()?;
+        let (preview_id, preview) = self
+            .preview_policies(&preview_request, cancellation)
+            .await?;
+        let targets = prepared_targets(&preview_request)?;
+        SdcPreparedChange::new(
+            targets,
+            serde_json::to_value(deploy_request).map_err(|_| SdcError::Serialization)?,
+            preview,
+            preview_id,
+        )
+        .map_err(|error| SdcError::PreparedChange(error.to_string()))
+    }
+
+    /// Submit a batch preview, wait for it, and collect every device's result.
+    ///
+    /// Returns the preview job ID and the artifact that is digested at prepare
+    /// and compared again at apply.
+    pub async fn preview_policies(
+        &self,
+        preview_request: &PreviewRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<(String, Value), SdcError> {
         let response: PreviewResponse = self
             .post(
                 &["api", "v1", "policies", "preview"],
-                &preview_request,
+                preview_request,
                 cancellation,
             )
             .await?;
@@ -2329,6 +2327,16 @@ impl SdcClient {
             });
         }
 
+        let problems =
+            status.device_problems(&crate::models::target_device_ids(&preview_request.policies));
+        if !problems.is_empty() {
+            return Err(SdcError::PreparedChange(format!(
+                "the preview does not show every named device completed ({}); \
+                 nothing can be approved from it",
+                summarize(&problems)
+            )));
+        }
+
         let mut device_results = Vec::with_capacity(status.device_deployment_status.len());
         for device in &status.device_deployment_status {
             device_results.push(
@@ -2337,36 +2345,56 @@ impl SdcClient {
             );
         }
 
-        let targets = prepared_targets(&preview_request)?;
-        let deploy_request = DeployRequest::from(&preview_request);
-        let preview = serde_json::json!({
-            "preview_request": preview_request,
-            "status": status,
-            "device_results": device_results,
-        });
-        SdcPreparedChange::new(
-            targets,
-            serde_json::to_value(deploy_request).map_err(|_| SdcError::Serialization)?,
-            preview,
+        Ok((
             response.preview_id,
-        )
-        .map_err(|error| SdcError::PreparedChange(error.to_string()))
+            serde_json::json!({
+                "preview_request": preview_request,
+                "status": status,
+                "device_results": device_results,
+            }),
+        ))
     }
 
-    /// Submit an exact prepared deploy request and resolve its documented job.
-    pub async fn deploy_prepared(
+    /// Send an exact prepared request to `POST /api/v1/policies/selective_deploy`
+    /// and return the job ID.
+    ///
+    /// The batch `/policies/deploy` endpoint is never used: the pinned spec has it
+    /// deploy each policy to every device assigned to it, not to the approved targets.
+    ///
+    /// Any error other than a definitive rejection ([`SdcError::is_definitive_rejection`])
+    /// means the request may have taken effect. A 2xx reply without a readable job
+    /// ID is [`SdcError::MutationOutcomeUnknown`].
+    pub async fn submit_deploy(
         &self,
         request: &DeployRequest,
         cancellation: &CancellationToken,
-    ) -> Result<(String, JobStatus), SdcError> {
-        let response: DeployResponse = self
-            .post(&["api", "v1", "policies", "deploy"], request, cancellation)
+    ) -> Result<String, SdcError> {
+        request.validate()?;
+        let body = serde_json::to_value(request).map_err(|_| SdcError::Serialization)?;
+        let reply = self
+            .send_write(
+                Method::POST,
+                &["api", "v1", "policies", "selective_deploy"],
+                Some(&body),
+                cancellation,
+            )
             .await?;
-        validate_atom("deploy_id", &response.deploy_id)?;
-        let status = self
-            .poll_job(JobKind::Deploy, &response.deploy_id, cancellation)
-            .await?;
-        Ok((response.deploy_id, status))
+        let deploy_id = reply
+            .get("selective_deploy_id")
+            .and_then(Value::as_str)
+            .ok_or(SdcError::MutationOutcomeUnknown)?;
+        validate_atom("deploy_id", deploy_id).map_err(|_| SdcError::MutationOutcomeUnknown)?;
+        Ok(deploy_id.to_owned())
+    }
+
+    /// Poll a submitted selective-deploy job to a terminal status.
+    pub async fn await_deploy(
+        &self,
+        deploy_id: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<JobStatus, SdcError> {
+        self.poll_job(JobKind::Deploy, deploy_id, cancellation)
+            .await
     }
 
     async fn poll_job(
@@ -2718,6 +2746,21 @@ enum JobKind {
     DeleteCertificate,
 }
 
+/// The first few of `lines`, joined, so one bad estate cannot make a huge message.
+pub(crate) fn summarize(lines: &[String]) -> String {
+    const SHOWN: usize = 10;
+    let mut text = lines
+        .iter()
+        .take(SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    if lines.len() > SHOWN {
+        text.push_str(&format!("; and {} more", lines.len() - SHOWN));
+    }
+    text
+}
+
 fn prepared_targets(request: &PreviewRequest) -> Result<Vec<SdcPreparedTarget>, SdcError> {
     let mut targets = Vec::new();
     for operation in &request.policies {
@@ -2994,6 +3037,15 @@ pub enum SdcError {
     )]
     MutationOutcomeUnknown,
 
+    /// SDC accepted a job, then it could not be followed to an end.
+    #[error("SDC accepted job {job_id} but its outcome was not observed: {source}")]
+    JobSubmitted {
+        /// The job to look up in SDC.
+        job_id: String,
+        /// Why the job could not be followed.
+        source: Box<SdcError>,
+    },
+
     /// A change-controlled target moved between planning and writing.
     #[error("object changed since it was prepared; re-prepare to see the current state")]
     TargetDrifted,
@@ -3010,6 +3062,70 @@ impl SdcError {
                 ..
             }
         )
+    }
+
+    /// Whether a write that failed this way may already have taken effect.
+    ///
+    /// True for every error that can only arise once the request was sent, or
+    /// that cannot rule it out, which includes an unreadable reply, a lost
+    /// connection, a server error and a 429, which SDC also answers when its own
+    /// response is too large. False for a refusal (400, 401, 403, 404, 409, 422)
+    /// and for errors raised before anything was sent -- validation,
+    /// serialization, URL building, a refused drift check.
+    #[must_use]
+    pub const fn write_may_have_landed(&self) -> bool {
+        match self {
+            Self::Api { status, .. } => !matches!(status, 400 | 401 | 403 | 404 | 409 | 422),
+            Self::Transport
+            | Self::BodyTransfer
+            | Self::Timeout
+            | Self::ResponseTooLarge { .. }
+            | Self::InvalidJson
+            | Self::ResourceExhausted
+            | Self::Cancelled
+            | Self::JobDeadline
+            | Self::MutationOutcomeUnknown
+            | Self::JobSubmitted { .. } => true,
+            _ => false,
+        }
+    }
+
+    /// Whether a failure that cannot have landed may be released without an
+    /// operator. A refusal other than 400 or 422 fails the operation but is left
+    /// for the operator to discard.
+    pub(crate) const fn releases_automatically(&self) -> bool {
+        self.is_definitive_rejection() || !matches!(self, Self::Api { .. })
+    }
+
+    /// Settle the failure of one write whose request was issued.
+    ///
+    /// An error that may have landed ([`SdcError::write_may_have_landed`]) is
+    /// recorded as indeterminate, with the error, and so any job ID it names,
+    /// in the reason. Any other error fails the operation, and marks it as
+    /// refused before the write where [`SdcError::releases_automatically`]. The
+    /// write is never retried.
+    ///
+    /// # Errors
+    ///
+    /// Returns `self` when nothing was written.
+    pub(crate) fn settle_failed_write(
+        self,
+        what: &str,
+        refused_before_write: &std::sync::atomic::AtomicBool,
+    ) -> Result<mecmcp_changeset::CommitOutcome, Self> {
+        if self.write_may_have_landed() {
+            return Ok(mecmcp_changeset::CommitOutcome::Indeterminate {
+                reason: format!(
+                    "{what} was submitted but its outcome was not observed ({self}); \
+                     check SDC before writing again"
+                ),
+            });
+        }
+        refused_before_write.store(
+            self.releases_automatically(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        Err(self)
     }
 }
 

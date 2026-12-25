@@ -502,7 +502,7 @@ impl DeviceTransaction for SdcLicenseTransaction {
         // The mutation is about to go out. Past this point its outcome is no
         // longer knowably clean, so the operation must not be auto-discarded.
         self.refused_before_write.store(false, Ordering::SeqCst);
-        let (job_id, status) = match staged.action() {
+        let result = match staged.action() {
             LicenseWriteOperation::InstallLicense => {
                 self.client
                     .install_license(&staged.device_uuid, staged.request(), &self.cancellation)
@@ -531,7 +531,16 @@ impl DeviceTransaction for SdcLicenseTransaction {
                     .delete_certificate(&staged.device_uuid, staged.request(), &self.cancellation)
                     .await
             }
-        }?;
+        };
+        let (job_id, status) = match result {
+            Ok(finished) => finished,
+            Err(error) => {
+                return error.settle_failed_write(
+                    "SDC license/certificate write",
+                    &self.refused_before_write,
+                );
+            }
+        };
         Ok(CommitOutcome::Reconciled {
             succeeded: status.succeeded(),
             job_id: Some(job_id),

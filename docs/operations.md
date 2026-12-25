@@ -3,7 +3,7 @@
 ## Artifact boundary
 
 Every archive is commit-addressed. It is named
-`rustsdcmcp_1.0.0.YYYYMMDD.<source-commit-12>_amd64.tar.gz` and is paired
+`rustsdcmcp_1.1.0.YYYYMMDD.<source-commit-12>_amd64.tar.gz` and is paired
 with a sibling `.sha256` file under `dist/<full-source-commit>/`. Select the
 approved full source commit explicitly; never glob across `dist/`. The checksum
 contains the archive basename, so verify it from that commit directory:
@@ -412,15 +412,35 @@ There is no directly callable deploy tool.
 
 1. `prepare_sdc_policy_deploy` submits the exact preview request, polls its
    documented status to a terminal state, fetches each per-device CLI result,
-   and creates a change set binding the deploy request and preview digest.
+   and creates a change set binding the deploy request and preview digest. The
+   request names every device to deploy to or undeploy from; apply sends exactly
+   that list to `POST /api/v1/policies/selective_deploy`, never the batch
+   `/policies/deploy` endpoint, which deploys to every assigned device.
 2. A different authenticated principal calls `approve_sdc_change_set` with the
    exact plan digest before its TTL expires.
 3. The original owner calls `apply_sdc_change_set` with both digests.
 4. `mecmcp-changeset` revalidates ownership, approval, fingerprints, and policy
    signature before the SDC deploy request is submitted.
-5. The server polls the deploy job. `COMPLETED` is success;
-   `PARTIAL_SUCCESS`/`FAILED` are reconciled failures. Cancellation or deadline
-   after submission is persisted as indeterminate.
+   Immediately before it is submitted, the server previews the same targets
+   again and refuses the deploy, sending nothing, if the result differs from the
+   approved one or cannot be read. The comparison covers the request, the overall
+   preview status, each device's ID and status, and each device's `config_diff`
+   and format; job IDs, device names, messages, entry order, and the
+   spacing and field order of XML diffs are ignored (rule order is not). A policy edited after approval therefore needs a
+   new prepare and approval.
+   SDC unassigns a device from the policy when it undeploys it. Assign the device
+   again in SDC before preparing another deploy to it.
+   A change set prepared by an earlier version (its request names no target) is
+   refused; prepare it again.
+5. The server polls the selective-deploy job. It reports success only when the
+   job is `COMPLETED` and every approved device has a completed result (a missing,
+   failed, skipped or unapproved device is not success). A job on which every
+   device failed is a known failure and can be discarded. Anything else after
+   the request was sent is indeterminate and cannot be discarded: a partial
+   result, an unreadable reply, a missing job ID, a poll error, a deadline or a
+   cancellation. The deploy ID is kept in the recorded reason where there is one.
+   Only a refusal (HTTP 400, 401, 403, 404, 409 or 422) fails the operation. Check
+   SDC before deploying again, then resolve the operation.
 
 **A preview is a lower bound.** Before fix #66 (2026-08-12), this server
 requested preview results in CLI format, which SDC renders lossily: a parent
@@ -715,6 +735,24 @@ process did not observe a terminal state. Reconcile it using
 planning another deployment. Then record the result with
 `rustsdcmcp state resolve` (see "Resolving an indeterminate operation").
 
+### What a write records once it was sent
+
+This applies to every write tool: object, NAT, firewall policy, firewall rule,
+rule layout, IPS, license and certificate, and device inventory sync. An error
+before anything was sent (validation, a refused drift check, a pre-write read)
+fails the operation and leaves it discardable. After the request was sent:
+
+- HTTP 400 or 422 on the write is a definitive rejection. The operation fails
+  and is released.
+- HTTP 401, 403, 404 or 409 is an ordinary refusal, such as a missing permission
+  or a name in use. The operation fails, and `discard_sdc_operation` clears it.
+- Any other error is indeterminate and cannot be discarded: an unreadable
+  reply, a lost connection, a timeout, a cancellation, a server error, and also
+  429, which SDC answers when its own response is too large. For license,
+  certificate and sync jobs the reason names the job ID when SDC gave one,
+  including when the poll failed or hit its deadline.
+- A write is never retried. Check SDC, then resolve the operation as below.
+
 ### Resolving an indeterminate operation
 
 `discard_sdc_operation` refuses an `Indeterminate` operation, so it keeps
@@ -747,8 +785,9 @@ records what you established about SDC:
 
 ### Recovering from a failed deploy
 
-A failed deploy leaves an operation that refuses every later apply on the tenant
-with "the device already has an active or unreconciled operation". Clear it with
+A deploy refused before anything was sent, or rejected with HTTP 400 or 422, is
+discarded automatically. Any other failed deploy leaves an operation that refuses
+every later apply on the tenant with "the device already has an active or unreconciled operation". Clear it with
 `discard_sdc_operation`, supplying the operation id and its expected
 fingerprint from the change-set state. Only the operation's owner may discard
 it, and the record remains visible afterwards — a discard clears the block, it

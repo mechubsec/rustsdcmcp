@@ -102,8 +102,11 @@ NAT policies expose the identical set under `/api/v1/policies/nat/{id}/…`.
 Preview request entries carry both `deploy_targets` and `undeploy_targets`, and
 the spec states that for each device **undeploy targets are processed first**,
 then deploy targets. A `target_type` of `DEVICE` selects the target. The batch
-deploy request is a separate shape containing only `policy_id` and
-`policy_type`; the implementation preserves that distinction exactly.
+deploy request (`/policies/deploy`) contains only `policy_id` and `policy_type`,
+and the spec says it deploys each policy to every device assigned to it. This
+server never calls it: apply sends the previewed `policies` entries, targets
+included, to `/policies/selective_deploy` and polls
+`/policies/selective_deploy/{selective_deploy_id}`.
 
 This maps cleanly onto `mecmcp-changeset`: preview produces the artifact to
 digest and show a human, deploy is the apply step. Preview output is what the
