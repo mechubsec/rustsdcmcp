@@ -425,8 +425,8 @@ There is no directly callable deploy tool.
    again and refuses the deploy, sending nothing, if the result differs from the
    approved one or cannot be read. The comparison covers the request, the overall
    preview status, each device's ID and status, and each device's `config_diff`
-   and format; job IDs, device names, messages, entry order and spacing
-   between XML tags are ignored. A policy edited after approval therefore needs a
+   and format; job IDs, device names, messages, entry order, and the
+   spacing and field order of XML diffs are ignored (rule order is not). A policy edited after approval therefore needs a
    new prepare and approval.
    SDC unassigns a device from the policy when it undeploys it. Assign the device
    again in SDC before preparing another deploy to it.
@@ -786,8 +786,8 @@ records what you established about SDC:
 ### Recovering from a failed deploy
 
 A deploy refused before anything was sent, or rejected with HTTP 400 or 422, is
-discarded automatically. Any other failed deploy leaves an operation that refuses every later apply on the tenant
-with "the device already has an active or unreconciled operation". Clear it with
+discarded automatically. Any other failed deploy leaves an operation that refuses
+every later apply on the tenant with "the device already has an active or unreconciled operation". Clear it with
 `discard_sdc_operation`, supplying the operation id and its expected
 fingerprint from the change-set state. Only the operation's owner may discard
 it, and the record remains visible afterwards — a discard clears the block, it

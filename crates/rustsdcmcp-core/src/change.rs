@@ -160,7 +160,8 @@ fn checked_deploy_request(prepared: &SdcPreparedChange) -> Result<DeployRequest,
 /// (policies and targets), the overall status, each device's `device_id` and
 /// `status`, and each device result's `device_id`, `status`, `format` and
 /// `config_diff`. Dropped because they differ on every run: the preview job ID,
-/// `device_name`, every `message`, entry order, and the layout of XML diffs.
+/// `device_name`, every `message`, entry order, and the layout and field
+/// order of XML diffs.
 fn stable_preview(preview: &Value) -> Value {
     fn entries(list: Option<&Value>, fields: &[&str]) -> Value {
         let mut picked: Vec<Value> = list
@@ -188,7 +189,7 @@ fn stable_preview(preview: &Value) -> Value {
             if item["format"] == "XML"
                 && let Some(diff) = item["config_diff"].as_str()
             {
-                item["config_diff"] = without_xml_layout(diff).into();
+                item["config_diff"] = comparable_xml(diff);
             }
         }
         picked.sort_by_key(Value::to_string);
@@ -206,6 +207,23 @@ fn stable_preview(preview: &Value) -> Value {
             &["device_id", "status", "format", "config_diff"],
         ),
     })
+}
+
+/// Reduce an XML diff to what two previews of unchanged state share.
+///
+/// SDC lists differently named siblings in any order, so the projection keeps
+/// the order of same-named siblings only: rule order is significant, the order
+/// of a rule's fields is not. The projection trims text and drops the root name,
+/// so the sorted markup is compared too, which keeps every character. XML that
+/// does not parse is compared as it is.
+fn comparable_xml(diff: &str) -> Value {
+    let compact = without_xml_layout(diff);
+    let Ok(projection) = mecmcp_server::xml_to_json(&compact) else {
+        return compact.into();
+    };
+    let mut markup: Vec<&str> = compact.split('<').collect();
+    markup.sort_unstable();
+    serde_json::json!({"projection": projection, "markup": markup})
 }
 
 /// Drop whitespace that stands alone between two XML tags.
@@ -3918,6 +3936,53 @@ mod tests {
             assert_ne!(artifact("XML", one), artifact("XML", other), "{one}");
         }
         assert_ne!(artifact("CLI", "a> <b"), artifact("CLI", "a><b"));
+    }
+
+    /// Two live previews of one unchanged deploy listed a rule's match fields in
+    /// a different order. That is not drift. Rule order decides which rule wins,
+    /// so it is.
+    #[test]
+    fn xml_field_order_is_not_drift_but_rule_order_is() {
+        let artifact = |diff: String| {
+            stable_preview(&json!({"device_results": [{
+                "device_id": "device-1", "status": "DEVICE_STATUS_COMPLETED",
+                "format": "XML", "config_diff": diff,
+            }]}))
+        };
+        let rule = |name: &str, fields: &str| {
+            format!(
+                r#"<policy operation="create"><name>{name}</name><match>{fields}</match></policy>"#
+            )
+        };
+        let global = |rules: &[String]| {
+            artifact(format!(
+                "<configuration><global>{}</global></configuration>",
+                rules.concat()
+            ))
+        };
+        let zones_first = "<from-zone>any</from-zone><source-address>web</source-address>";
+        let zones_last = "<source-address>web</source-address><from-zone>any</from-zone>";
+        let swapped = "<source-address>any</source-address><from-zone>web</from-zone>";
+
+        assert_eq!(
+            global(&[rule("one", zones_first)]),
+            global(&[rule("one", zones_last)])
+        );
+        assert_ne!(
+            global(&[rule("one", zones_first)]),
+            global(&[rule("one", swapped)]),
+            "values that trade places are a change"
+        );
+        assert_ne!(
+            global(&[rule("one", zones_first), rule("two", zones_first)]),
+            global(&[rule("two", zones_first), rule("one", zones_first)]),
+            "rule order is a change"
+        );
+        assert_ne!(
+            global(&[rule("one", zones_first), rule("two", swapped)]),
+            global(&[rule("one", swapped), rule("two", zones_first)]),
+            "matches that trade rules are a change"
+        );
     }
 
     /// Job IDs, device names and messages differ on every preview. They must
