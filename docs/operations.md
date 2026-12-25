@@ -425,7 +425,7 @@ There is no directly callable deploy tool.
    again and refuses the deploy, sending nothing, if the result differs from the
    approved one or cannot be read. The comparison covers the request, the overall
    preview status, each device's ID and status, and each device's `config_diff`
-   and format; job IDs, device names, messages and entry order are ignored. A
+   and format; job IDs, device names, messages, entry order and spacing between XML tags are ignored. A
    policy edited after approval therefore needs a new prepare and approval.
    A change set prepared by an earlier version (its request names no target) is
    refused; prepare it again.

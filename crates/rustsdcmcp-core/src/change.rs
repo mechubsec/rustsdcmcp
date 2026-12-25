@@ -153,7 +153,7 @@ fn checked_deploy_request(prepared: &SdcPreparedChange) -> Result<DeployRequest,
 /// (policies and targets), the overall status, each device's `device_id` and
 /// `status`, and each device result's `device_id`, `status`, `format` and
 /// `config_diff`. Dropped because they differ on every run: the preview job ID,
-/// `device_name`, every `message`, and entry order.
+/// `device_name`, every `message`, entry order, and the layout of XML diffs.
 fn stable_preview(preview: &Value) -> Value {
     fn entries(list: Option<&Value>, fields: &[&str]) -> Value {
         let mut picked: Vec<Value> = list
@@ -177,6 +177,13 @@ fn stable_preview(preview: &Value) -> Value {
                     .collect()
             })
             .unwrap_or_default();
+        for item in &mut picked {
+            if item["format"] == "XML"
+                && let Some(diff) = item["config_diff"].as_str()
+            {
+                item["config_diff"] = without_xml_layout(diff).into();
+            }
+        }
         picked.sort_by_key(Value::to_string);
         Value::Array(picked)
     }
@@ -192,6 +199,30 @@ fn stable_preview(preview: &Value) -> Value {
             &["device_id", "status", "format", "config_diff"],
         ),
     })
+}
+
+/// Drop whitespace that stands alone between two XML tags.
+///
+/// SDC indents the same diff in one preview and not in the next. An element's
+/// own text keeps every space, even when it is only spaces. A diff with CDATA
+/// or comments is left alone, since a `>` in those does not close a tag.
+fn without_xml_layout(xml: &str) -> String {
+    if xml.contains("<!") {
+        return xml.to_owned();
+    }
+    let mut compact = String::with_capacity(xml.len());
+    // The tag that the last `>` closed, or `None` if that `>` was text.
+    let mut closed_tag: Option<&str> = None;
+    for piece in xml.trim_ascii_end().split_inclusive('>') {
+        let trimmed = piece.trim_ascii_start();
+        let is_layout = closed_tag.is_some_and(|tag| {
+            let opens_element = !tag.starts_with(['/', '?']) && !tag.ends_with("/>");
+            trimmed.starts_with('<') && !(opens_element && trimmed.starts_with("</"))
+        });
+        compact.push_str(if is_layout { trimmed } else { piece });
+        closed_tag = piece.rsplit_once('<').map(|(_, tag)| tag);
+    }
+    compact
 }
 
 /// Classify a finished deploy job against the devices that were approved.
@@ -3800,6 +3831,45 @@ mod tests {
         assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
         assert_eq!(calls.batch_deploys.load(Ordering::SeqCst), 0);
         server.abort();
+    }
+
+    /// SDC renders the same XML diff with or without indentation from one
+    /// preview to the next (seen live). Layout is not drift; content is.
+    #[test]
+    fn xml_layout_is_not_drift_but_xml_content_is() {
+        let artifact = |format: &str, diff: &str| {
+            stable_preview(&json!({"device_results": [{
+                "device_id": "device-1", "status": "DEVICE_STATUS_COMPLETED",
+                "format": format, "config_diff": diff,
+            }]}))
+        };
+        let compact = r#"<configuration><policy operation="delete"><name>p 1</name></policy></configuration>"#;
+        let indented = "<configuration>   <policy operation=\"delete\">\r\n\t<name>p 1</name>  </policy></configuration>\n";
+        assert_eq!(artifact("XML", compact), artifact("XML", indented));
+
+        for changed in [
+            compact.replace("p 1", "p 2"),
+            compact.replace("p 1", "p  1"),
+            compact.replace("p 1", " p 1"),
+            compact.replace("delete", "create"),
+            compact.replace("<name>p 1</name>", ""),
+        ] {
+            assert_ne!(
+                artifact("XML", compact),
+                artifact("XML", &changed),
+                "{changed}"
+            );
+        }
+        // Whitespace that is an element's own text is content, not layout.
+        for (one, other) in [
+            ("<d>allow > </d>", "<d>allow ></d>"),
+            ("<d>  >x</d>", "<d>>x</d>"),
+            ("<d> </d>", "<d></d>"),
+            ("<d><![CDATA[x]]> </d>", "<d><![CDATA[x]]></d>"),
+        ] {
+            assert_ne!(artifact("XML", one), artifact("XML", other), "{one}");
+        }
+        assert_ne!(artifact("CLI", "a> <b"), artifact("CLI", "a><b"));
     }
 
     /// Job IDs, device names and messages differ on every preview. They must
