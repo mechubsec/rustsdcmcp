@@ -11,6 +11,30 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+## `v1.1.1` — 2026-12-26
+
+The tool surface is unchanged at 81. This is a security release.
+
+### Security
+
+- One very long line that repeats a word such as `authentication-key` tens of thousands of times
+  no longer overflows the stack, which stopped the whole server.
+- A PEM private key in text output is masked wherever it starts on a line. A key opened inside a
+  quoted value had only its first line masked, and a key on a single line was not masked at all.
+  **If a client read text with such a key, treat the key as seen and replace it.**
+- A deeply nested XML reply no longer keeps the server busy for seconds.
+
+### Fixed
+
+- A commit whose outcome is learned later (confirmed, rolled back automatically, or resolved
+  offline) now gets its result in the evidence log. Before, its chain ended at the apply intent.
+
+### Changed
+
+- Dependency: mecmcp v0.41.0 -> v0.42.0.
+- **Downgrade:** going back to an older version is only possible while no change is waiting for
+  its result, because the older version cannot read that state file.
+
 ## `v1.1.0` — 2026-12-24
 
 The tool surface is unchanged at 81. This is a security release: upgrade before applying
