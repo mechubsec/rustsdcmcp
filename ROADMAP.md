@@ -1,7 +1,7 @@
 # rustsdcmcp Roadmap
 
-`rustsdcmcp` currently exposes 74 curated MCP tools: 60 read tools (including a
-generic allowlisted object reader) and 14 change-control write tools. Coverage
+`rustsdcmcp` currently exposes 81 curated MCP tools: 60 read tools (including a
+generic allowlisted object reader) and 21 change-control tools. Coverage
 expansion is driven by customer demand and remains intentionally curated rather
 than mirroring every upstream API operation.
 

@@ -58,6 +58,21 @@ Workspace lints (`Cargo.toml`) deny `unsafe_code`, `todo!()`, and `dbg!()`,
 and warn on `missing_docs` and `.unwrap()` — expect clippy to flag any of
 those in review.
 
+### Build from approved source
+
+`rust-toolchain.toml` pins the build toolchain. Before building a binary or package to deploy, bind your checkout to the commit you intend to ship, usually a release tag:
+
+```console
+approved_commit=$(git rev-parse v1.1.1^{commit})
+git checkout --detach "$approved_commit"
+test "$(git rev-parse HEAD)" = "$approved_commit"
+cargo build --release --locked
+cargo test --workspace --locked
+scripts/build-package.sh
+```
+
+The package lands under `dist/$approved_commit/`. Verify its checksum as shown in [docs/operations.md](docs/operations.md#artifact-boundary), then check that the embedded `BUILD-INFO` carries `git_commit=$approved_commit`.
+
 ### If you touch the vendored SDC OpenAPI spec or `scripts/spec-drift.py`
 
 CI's `rust` job runs these before build/test, so run them locally too:
