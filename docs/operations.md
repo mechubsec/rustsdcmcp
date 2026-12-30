@@ -16,9 +16,9 @@ test "${#archives[@]}" -eq 1
 (cd "$artifact_dir" && sha256sum -c "$(basename "${archives[0]}").sha256")
 ```
 
-Current source pins all seven shared `mecmcp` crates — `mecmcp-audit`,
+Current source pins all eight shared `mecmcp` crates — `mecmcp-audit`,
 `mecmcp-auth`, `mecmcp-changeset`, `mecmcp-redact`, `mecmcp-runtime`,
-`mecmcp-server`, and `mecmcp-transport` — to `v0.42.0`.
+`mecmcp-secret`, `mecmcp-server`, and `mecmcp-transport` — to `v0.42.0`.
 The immutable acceptance record for the
 original lab deployment, built before any of the tagged releases, is
 [`lab-deployment-606.md`](lab-deployment-606.md).
@@ -26,11 +26,6 @@ original lab deployment, built before any of the tagged releases, is
 The temporary compatibility symbols this section used to warn about are gone.
 The `compat/` layer was deleted in #36 on the move to mecmcp 0.7.2, and the
 ledger that tracked it was removed in `369f9bb` on the move to 0.8.0.
-
-`v0.0.1` is the first full release. Remote audit-journal forwarding is still
-outstanding, live validation is partial, and the tool surface covers a minority
-of the SDC API by design. Size any deployment against those limits rather than
-against the version number.
 
 ## Installed layout and configuration
 
@@ -40,7 +35,7 @@ The installer creates the service account and these paths:
 |---|---|
 | `/etc/rustsdcmcp/sdc.json` | Live SDC configuration; `0640 root:rustsdcmcp` |
 | `/etc/rustsdcmcp/credentials.env` | SDC credential environment; `0600 root:root` |
-| `/etc/rustsdcmcp/tokens.json` | Digest-only bearer-token store; `0600 rustsdcmcp:rustsdcmcp` |
+| `/var/lib/rustsdcmcp/tokens.json` | Digest-only bearer-token store; `0600 rustsdcmcp:rustsdcmcp` |
 | `/etc/rustsdcmcp/audit-hmac.key` | Audit redaction key; `0600 rustsdcmcp:rustsdcmcp` |
 | `/var/lib/rustsdcmcp/changeset-state.json` | Durable change-set state under the `0700 rustsdcmcp:rustsdcmcp` state directory |
 | `/var/lib/rustsdcmcp/audit.jsonl` | JSON audit sink (`--audit-log-file`), reopened by path on `SIGHUP`; see [Audit retention and forwarding](#audit-retention-and-forwarding) |
@@ -321,15 +316,14 @@ leave the host, not which service they ultimately reach.
 
 ## Initial read-only token
 
-Create the initial token as root, and redirect the one-time token value to a
-mode-`0600` local file without displaying it. Do **not** use `runuser`: mecmcp
-atomically writes in `/etc/rustsdcmcp`, preserving the existing
-`rustsdcmcp`-owned `0600` destination while root has the authority needed to
-perform the same-directory replacement.
+Create the initial token as the service account, which owns the token store, and
+redirect the one-time token value to a mode-`0600` local file without displaying
+it.
 
 ```console
-sudo /usr/local/bin/rustsdcmcp token add \
-  --tokens-file /etc/rustsdcmcp/tokens.json \
+umask 077
+sudo -u rustsdcmcp /usr/local/bin/rustsdcmcp token add \
+  --tokens-file /var/lib/rustsdcmcp/tokens.json \
   --device-mapping /etc/rustsdcmcp/sdc.json \
   --name lab-read \
   --devices production \
@@ -339,14 +333,14 @@ sudo /usr/local/bin/rustsdcmcp token add \
 
 This is an explicit 14-tool read-only grant; do not use wildcard tool scopes
 and do not add a write tool to the initial lab token. Confirm afterward that
-`/etc/rustsdcmcp/tokens.json` remains `0600 rustsdcmcp:rustsdcmcp`.
+`/var/lib/rustsdcmcp/tokens.json` remains `0600 rustsdcmcp:rustsdcmcp`.
 
 ## Audit retention and forwarding
 
-The package installs persistent journald storage with a 512 MiB cap and emits
-redacted JSON audit events to journald. Remote journal forwarding is required
-before production traffic. The approved lab deployment has a temporary
-exception: it may retain the persistent local journal without remote forwarding
+The packaged unit emits redacted JSON audit events to journald. The installer
+does not configure journald storage, so set retention on the host. Remote journal
+forwarding is required before production traffic. The approved lab deployment has
+a temporary exception: it may retain the local journal without remote forwarding
 while it remains lab-only; review that exception before any promotion.
 
 When `--audit-log-file` is also set (the packaged unit passes
@@ -567,11 +561,33 @@ comparing or restoring on the device.
 `--lab-mode` waives the second principal. It is off by default, and the server
 warns at startup whenever it is on.
 
-```
+Add the flag with a drop-in (`sudo systemctl edit rustsdcmcp`), so an upgrade
+does not silently drop it. Replacing `ExecStart` means restating it in full:
+copy the command from
+[`packaging/systemd/rustsdcmcp.service`](../packaging/systemd/rustsdcmcp.service)
+and append the flag, so the audit arguments are not lost.
+
+```ini
+[Service]
+# Clear the shipped ExecStart before replacing it; systemd appends otherwise.
+ExecStart=
 ExecStart=/usr/local/bin/rustsdcmcp \
-    ... \
+    --device-mapping /etc/rustsdcmcp/sdc.json \
+    --transport streamable-http \
+    --host 127.0.0.1 \
+    --port 30032 \
+    --tokens-file /var/lib/rustsdcmcp/tokens.json \
+    --audit-format json \
+    --audit-journald \
+    --audit-log-file /var/lib/rustsdcmcp/audit.jsonl \
+    --audit-redact devices=hmac \
+    --audit-hmac-key-file /etc/rustsdcmcp/audit-hmac.key \
     --lab-mode
 ```
+
+Then `sudo systemctl daemon-reload && sudo systemctl restart rustsdcmcp`, and
+confirm with `sudo journalctl -u rustsdcmcp -b | grep -E 'lab.mode'`. No output
+means it is off. There is deliberately no `sdc.json` field for lab mode.
 
 Step 2 above disappears; steps 1, 3, 4, and 5 are unchanged. The waiver is
 applied automatically when the change set is created, so there is no waive tool

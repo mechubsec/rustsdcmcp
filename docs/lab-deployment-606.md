@@ -28,7 +28,7 @@
 > longer describe the repository. The `compat/` layer was deleted in #36 on the
 > move to mecmcp 0.7.2, and `docs/mecmcp-compatibility.{md,tsv}` were removed in
 > `369f9bb` on the move to 0.8.0 — which is why the ledger is named here but no
-> longer linked. Current state is in [`../README.md`](../README.md) and
+> longer linked. Current state is in [`reference.md`](reference.md) and
 > [`operations.md`](operations.md).
 
 ## Infrastructure
@@ -92,5 +92,5 @@ live read-only acceptance suite again.
 > **Superseded 2026-08-12.** The condition above was met. mecmcp 0.8.0 replaced
 > the temporary implementation, the `compat/` layer is gone, and this specific
 > blocker no longer applies. Remaining blockers to a public release are
-> operational and are tracked in [`../README.md`](../README.md) under Roadmap.
+> operational and are tracked in [`../ROADMAP.md`](../ROADMAP.md).
 > This paragraph is retained because it records what gated *this* build.
