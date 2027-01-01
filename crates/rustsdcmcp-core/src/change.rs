@@ -3106,7 +3106,7 @@ mod tests {
         /// device assigned to a policy and must never be used.
         batch_deploys: AtomicUsize,
         deploy_bodies: std::sync::Mutex<Vec<Value>>,
-        /// What the platform currently renders for device-1.
+        /// What the platform currently renders for 00000000-0000-4000-8000-000000000001.
         config_diff: std::sync::Mutex<String>,
         /// Make the preview POST fail, as when SDC is unreachable.
         preview_fails: std::sync::atomic::AtomicBool,
@@ -3207,14 +3207,17 @@ mod tests {
         json!({"policies": [{
             "policy_id": "policy-1",
             "policy_type": "FIREWALL",
-            "deploy_targets": [{"target_id": "device-1", "target_type": "DEVICE"}],
+            "deploy_targets": [{"target_id": "00000000-0000-4000-8000-000000000001", "target_type": "DEVICE"}],
             "undeploy_targets": []
         }]})
     }
 
     fn prepared_fixture() -> SdcPreparedChange {
         SdcPreparedChange::new(
-            vec![crate::SdcPreparedTarget::new("device", "device-1").expect("target")],
+            vec![
+                crate::SdcPreparedTarget::new("device", "00000000-0000-4000-8000-000000000001")
+                    .expect("target"),
+            ],
             approved_request(),
             json!({
                 "preview_request": approved_request(),
@@ -3326,7 +3329,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &cancellation,
@@ -3549,7 +3552,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &cancellation,
@@ -3643,7 +3646,7 @@ mod tests {
         Ok(Json(json!({"preview_id": format!("preview-{number}")})))
     }
 
-    /// A router whose preview reports device-1 with the diff in `calls`, and
+    /// A router whose preview reports 00000000-0000-4000-8000-000000000001 with the diff in `calls`, and
     /// whose ids and messages differ on every run.
     fn deploy_app(calls: Arc<Calls>) -> Router {
         Router::new()
@@ -3704,7 +3707,7 @@ mod tests {
             .with_state(calls)
     }
 
-    /// Prepare one deploy to device-1 on `app` and return what apply needs.
+    /// Prepare one deploy to 00000000-0000-4000-8000-000000000001 on `app` and return what apply needs.
     async fn prepare_one(
         manager: &ChangeManager,
         cancellation: &CancellationToken,
@@ -3715,7 +3718,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 cancellation,
@@ -3893,15 +3896,15 @@ mod tests {
         let (base_url, server) = serve(deploy_app(calls.clone())).await;
         let manager = lab_manager(&base_url);
         let cancellation = CancellationToken::new();
-        // Assume policy-1 is also assigned to device-2 and device-3 in SDC: the
-        // request below must still name only device-1.
+        // Assume policy-1 is also assigned to 00000000-0000-4000-8000-000000000002 and device-3 in SDC: the
+        // request below must still name only 00000000-0000-4000-8000-000000000001.
         let prepared = manager
             .prepare(
                 "alice".to_owned(),
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &cancellation,
@@ -3941,8 +3944,8 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
-                    undeploy_targets: vec![Target::device("device-7")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
+                    undeploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000007")],
                 }],
                 &cancellation,
             )
@@ -3965,8 +3968,8 @@ mod tests {
             vec![json!({"policies": [{
                 "policy_id": "policy-1",
                 "policy_type": "FIREWALL",
-                "deploy_targets": [{"target_id": "device-1", "target_type": "DEVICE"}],
-                "undeploy_targets": [{"target_id": "device-7", "target_type": "DEVICE"}]
+                "deploy_targets": [{"target_id": "00000000-0000-4000-8000-000000000001", "target_type": "DEVICE"}],
+                "undeploy_targets": [{"target_id": "00000000-0000-4000-8000-000000000007", "target_type": "DEVICE"}]
             }]})]
         );
         server.abort();
@@ -3981,7 +3984,10 @@ mod tests {
         let manager = lab_manager(&base_url);
         let cancellation = CancellationToken::new();
         let old = SdcPreparedChange::new(
-            vec![crate::SdcPreparedTarget::new("device", "device-1").expect("target")],
+            vec![
+                crate::SdcPreparedTarget::new("device", "00000000-0000-4000-8000-000000000001")
+                    .expect("target"),
+            ],
             json!({"policies": [{"policy_id": "policy-1", "policy_type": "FIREWALL"}]}),
             json!({
                 "preview_request": approved_request(),
@@ -4072,7 +4078,7 @@ mod tests {
     fn xml_layout_is_not_drift_but_xml_content_is() {
         let artifact = |format: &str, diff: &str| {
             stable_preview(&json!({"device_results": [{
-                "device_id": "device-1", "status": "DEVICE_STATUS_COMPLETED",
+                "device_id": "00000000-0000-4000-8000-000000000001", "status": "DEVICE_STATUS_COMPLETED",
                 "format": format, "config_diff": diff,
             }]}))
         };
@@ -4112,7 +4118,7 @@ mod tests {
     fn xml_field_order_is_not_drift_but_rule_order_is() {
         let artifact = |diff: String| {
             stable_preview(&json!({"device_results": [{
-                "device_id": "device-1", "status": "DEVICE_STATUS_COMPLETED",
+                "device_id": "00000000-0000-4000-8000-000000000001", "status": "DEVICE_STATUS_COMPLETED",
                 "format": "XML", "config_diff": diff,
             }]}))
         };
@@ -4356,27 +4362,27 @@ mod tests {
             ),
             (
                 "a failed device under COMPLETED",
-                json!({"status": "COMPLETED", "device_deployment_status": [device("device-1", "DEVICE_STATUS_FAILED")]}),
+                json!({"status": "COMPLETED", "device_deployment_status": [device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_FAILED")]}),
             ),
             (
                 "a skipped device",
-                json!({"status": "COMPLETED", "device_deployment_status": [device("device-1", "DEVICE_STATUS_SKIPPED")]}),
+                json!({"status": "COMPLETED", "device_deployment_status": [device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_SKIPPED")]}),
             ),
             (
                 "an extra, unapproved device",
                 json!({"status": "COMPLETED", "device_deployment_status": [
-                    device("device-1", "DEVICE_STATUS_COMPLETED"),
-                    device("device-9", "DEVICE_STATUS_COMPLETED")]}),
+                    device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_COMPLETED"),
+                    device("00000000-0000-4000-8000-000000000009", "DEVICE_STATUS_COMPLETED")]}),
             ),
             (
                 "a device reported both failed and completed",
                 json!({"status": "COMPLETED", "device_deployment_status": [
-                    device("device-1", "DEVICE_STATUS_FAILED"),
-                    device("device-1", "DEVICE_STATUS_COMPLETED")]}),
+                    device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_FAILED"),
+                    device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_COMPLETED")]}),
             ),
             (
                 "partial success",
-                json!({"status": "PARTIAL_SUCCESS", "device_deployment_status": [device("device-1", "DEVICE_STATUS_COMPLETED")]}),
+                json!({"status": "PARTIAL_SUCCESS", "device_deployment_status": [device("00000000-0000-4000-8000-000000000001", "DEVICE_STATUS_COMPLETED")]}),
             ),
         ];
         for (label, job) in cases {
@@ -4403,7 +4409,7 @@ mod tests {
         let (applied, _, manager, digest) = apply_arranged(|calls| {
             *calls.deploy_status.lock().expect("status") = Some(json!({
                 "status": "FAILED",
-                "device_deployment_status": [{"device_id": "device-1", "status": "DEVICE_STATUS_FAILED"}]
+                "device_deployment_status": [{"device_id": "00000000-0000-4000-8000-000000000001", "status": "DEVICE_STATUS_FAILED"}]
             }));
         })
         .await;
@@ -4415,7 +4421,12 @@ mod tests {
                 details,
             } => {
                 assert_eq!(job_id.as_deref(), Some("deploy-1"));
-                assert!(details.as_deref().unwrap_or_default().contains("device-1"));
+                assert!(
+                    details
+                        .as_deref()
+                        .unwrap_or_default()
+                        .contains("00000000-0000-4000-8000-000000000001")
+                );
             }
             other => panic!("expected a reconciled failure, got {other:?}"),
         }
@@ -4450,7 +4461,9 @@ mod tests {
             )
             .route(
                 "/api/v1/policies/selective_deploy/{id}/devices/{device}",
-                get(|| async { Json(json!({"device_id": "device-1"})) }),
+                get(|| async {
+                    Json(json!({"device_id": "00000000-0000-4000-8000-000000000001"}))
+                }),
             );
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (base_url, server) = serve(app).await;
@@ -4462,7 +4475,11 @@ mod tests {
             .await
             .expect("status read from the selective endpoint");
         client
-            .deploy_device_result("deploy-1", "device-1", &cancellation)
+            .deploy_device_result(
+                "deploy-1",
+                "00000000-0000-4000-8000-000000000001",
+                &cancellation,
+            )
             .await
             .expect("device result read from the selective endpoint");
         server.abort();
@@ -4482,7 +4499,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &CancellationToken::new(),
@@ -4490,7 +4507,12 @@ mod tests {
             .await
             .expect_err("an empty preview must not become an approvable change set");
 
-        assert!(error.to_string().contains("device-1: no result"), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains("00000000-0000-4000-8000-000000000001: no result"),
+            "{error}"
+        );
         server.abort();
     }
 
@@ -4528,7 +4550,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &cancellation,
@@ -4903,7 +4925,7 @@ mod tests {
             "count": 1
         });
         let app = Router::new().route(
-            "/api/v1/devices/device-123/licenses",
+            "/api/v1/devices/00000000-0000-4000-8000-000000001123/licenses",
             get(move || {
                 let state = state.clone();
                 async move { Json(state) }
@@ -4927,7 +4949,7 @@ mod tests {
             .prepare_license_write(
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
-                "device-123".to_owned(),
+                "00000000-0000-4000-8000-000000001123".to_owned(),
                 json!({"license_file": "NEW-KEY"}),
                 &CancellationToken::new(),
             )
@@ -4974,7 +4996,7 @@ mod tests {
             "count": 1
         });
         let app = Router::new().route(
-            "/api/v1/devices/device-123/licenses",
+            "/api/v1/devices/00000000-0000-4000-8000-000000001123/licenses",
             get(move || {
                 let state = state.clone();
                 async move { Json(state) }
@@ -4999,7 +5021,7 @@ mod tests {
             .prepare_license_write(
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
-                "device-123".to_owned(),
+                "00000000-0000-4000-8000-000000001123".to_owned(),
                 json!({"license_file": "NEW-KEY"}),
                 &CancellationToken::new(),
             )
@@ -5044,7 +5066,7 @@ mod tests {
         let state_for_route = initial_state.clone();
 
         let app = Router::new().route(
-            "/api/v1/devices/device-123/licenses",
+            "/api/v1/devices/00000000-0000-4000-8000-000000001123/licenses",
             get(move || {
                 let state = state_for_route.lock().expect("test mutex").clone();
                 async move { Json(state) }
@@ -5071,7 +5093,7 @@ mod tests {
             .prepare_license_write(
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
-                "device-123".to_owned(),
+                "00000000-0000-4000-8000-000000001123".to_owned(),
                 json!({"license_file": "NEW-KEY"}),
                 &cancellation,
             )
@@ -5128,7 +5150,7 @@ mod tests {
     ) -> (Url, tokio::task::JoinHandle<()>) {
         let app = Router::new()
             .route(
-                "/api/v1/devices/device-456/ca_certificates",
+                "/api/v1/devices/00000000-0000-4000-8000-000000001456/ca_certificates",
                 get(
                     move |axum::extract::Query(query): axum::extract::Query<
                         std::collections::HashMap<String, String>,
@@ -5146,7 +5168,7 @@ mod tests {
                 ),
             )
             .route(
-                "/api/v1/devices/device-456/local_certificates",
+                "/api/v1/devices/00000000-0000-4000-8000-000000001456/local_certificates",
                 get(|| async { Json(json!({"items": [], "count": 0})) }),
             );
         serve(app).await
@@ -5181,7 +5203,7 @@ mod tests {
             .prepare_license_write(
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::DeleteCertificate,
-                "device-456".to_owned(),
+                "00000000-0000-4000-8000-000000001456".to_owned(),
                 json!({"name": "ca-140", "type": "CA"}),
                 &cancellation,
             )
@@ -5230,7 +5252,7 @@ mod tests {
                 .prepare_license_write(
                     "alice".to_owned(),
                     crate::LicenseWriteOperation::DeleteCertificate,
-                    "device-456".to_owned(),
+                    "00000000-0000-4000-8000-000000001456".to_owned(),
                     request.clone(),
                     &CancellationToken::new(),
                 )
@@ -5263,14 +5285,14 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/api/v1/devices/device-456/ca_certificates",
+                "/api/v1/devices/00000000-0000-4000-8000-000000001456/ca_certificates",
                 get(move || {
                     let state = ca_for_route.lock().expect("test mutex").clone();
                     async move { Json(state) }
                 }),
             )
             .route(
-                "/api/v1/devices/device-456/local_certificates",
+                "/api/v1/devices/00000000-0000-4000-8000-000000001456/local_certificates",
                 get(move || {
                     let state = local_for_route.lock().expect("test mutex").clone();
                     async move { Json(state) }
@@ -5298,7 +5320,7 @@ mod tests {
             .prepare_license_write(
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::DeleteCertificate,
-                "device-456".to_owned(),
+                "00000000-0000-4000-8000-000000001456".to_owned(),
                 json!({"name": "original-ca", "type": "CA"}),
                 &cancellation,
             )
@@ -5456,7 +5478,7 @@ mod tests {
                 vec![PolicyOperation {
                     policy_id: "policy-1".to_owned(),
                     policy_type: PolicyType::Firewall,
-                    deploy_targets: vec![Target::device("device-1")],
+                    deploy_targets: vec![Target::device("00000000-0000-4000-8000-000000000001")],
                     undeploy_targets: Vec::new(),
                 }],
                 &cancellation,
@@ -7143,7 +7165,7 @@ mod tests {
         let mut estate = firewall_estate(json!({"items": []}));
         estate[3] = (
             "/api/v1/firewall_device_global_settings",
-            json!({"items": [{"device_id": "dev-9", "ips_profile": {"uuid": "p-1"}}]}),
+            json!({"items": [{"device_id": "00000000-0000-4000-8000-000000000009", "ips_profile": {"uuid": "p-1"}}]}),
         );
         estate[1] = (
             "/api/v1/firewall_global_settings",
@@ -7167,7 +7189,10 @@ mod tests {
             .to_string();
         assert!(error.contains("2 object(s)"), "{error}");
         assert!(error.contains("firewall global settings"), "{error}");
-        assert!(error.contains("device global settings dev-9"), "{error}");
+        assert!(
+            error.contains("device global settings 00000000-0000-4000-8000-000000000009"),
+            "{error}"
+        );
         assert!(writes(&seen).is_empty());
         server.abort();
     }

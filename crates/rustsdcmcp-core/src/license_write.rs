@@ -299,7 +299,7 @@ pub(crate) async fn observe_state(
     cancellation: &CancellationToken,
 ) -> Result<Value, SdcError> {
     use LicenseWriteOperation::*;
-    crate::client::validate_atom("device_uuid", device_uuid)?;
+    crate::client::validate_device_id("device_uuid", device_uuid)?;
     let all = async |collection: &str| {
         let segments = ["api", "v1", "devices", device_uuid, collection];
         let (items, count) = client.list_complete(&segments, cancellation).await?;
@@ -804,7 +804,7 @@ mod tests {
     fn license_fixture(before: Value) -> SdcPreparedLicenseWrite {
         SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
-            "device-123".to_owned(),
+            "00000000-0000-4000-8000-000000001123".to_owned(),
             json!({"license_file": "TEST-KEY-123"}),
             before,
         )
@@ -830,7 +830,7 @@ mod tests {
         let prepared = SdcPreparedLicenseWrite {
             operation: "license_write".to_owned(),
             action: LicenseWriteOperation::InstallLocalCertificate,
-            device_uuid: "device-123".to_owned(),
+            device_uuid: "00000000-0000-4000-8000-000000001123".to_owned(),
             request: request.clone(),
             before: Value::Null,
             plan_digest: "unused".to_owned(),
@@ -976,7 +976,7 @@ mod tests {
         // what makes the approved digest meaningful at apply time.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let app = Router::new().route(
-            "/api/v1/devices/device-123/licenses",
+            "/api/v1/devices/00000000-0000-4000-8000-000000001123/licenses",
             get(|| async {
                 Json(json!({
                     "items": [{"uuid": "lic-new", "name": "changed-by-someone-else"}],
@@ -1043,7 +1043,7 @@ mod tests {
             "count": 1
         });
         let app = Router::new().route(
-            "/api/v1/devices/device-123/licenses",
+            "/api/v1/devices/00000000-0000-4000-8000-000000001123/licenses",
             get(move || {
                 let state = before_state.clone();
                 async move { Json(state) }
@@ -1079,7 +1079,7 @@ mod tests {
     fn a_request_body_carrying_the_redaction_marker_is_refused() {
         let error = SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
-            "device-123".to_owned(),
+            "00000000-0000-4000-8000-000000001123".to_owned(),
             json!({"license_file": crate::REDACTED}),
             Value::Null,
         )
@@ -1091,7 +1091,7 @@ mod tests {
     fn a_body_the_client_would_not_send_is_refused_at_prepare() {
         let result = SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::DeleteCertificate,
-            "device-1".to_owned(),
+            "00000000-0000-4000-8000-000000000001".to_owned(),
             json!({"name": "x".repeat(1 << 20), "type": "CA"}),
             json!({}),
         );
