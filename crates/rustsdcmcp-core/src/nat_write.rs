@@ -53,6 +53,16 @@ impl SdcPreparedNatWrite {
         request: Value,
         before: Value,
     ) -> Result<Self, SdcError> {
+        // The spec says `position` is ignored on update. Dropping it keeps the
+        // plan from showing a move that will not happen.
+        let mut request = request;
+        if matches!(
+            action,
+            NatWriteOperation::UpdateRule | NatWriteOperation::UpdateRuleGroup
+        ) && let Some(fields) = request.as_object_mut()
+        {
+            fields.remove("position");
+        }
         let plan = plan_artifact(
             action,
             policy_id.as_deref(),
@@ -137,6 +147,44 @@ impl SdcPreparedNatWrite {
         )
     }
 
+    /// Each action takes exactly the identifiers, body and prior state it
+    /// uses, so the plan never shows something apply will not send.
+    fn check_shape(&self) -> Result<(), SdcError> {
+        use NatWriteOperation::*;
+        let (policy, rule, group) = match self.action {
+            CreatePolicy => (false, false, false),
+            UpdatePolicy | DeletePolicy | CreateRule | CreateRuleGroup => (true, false, false),
+            UpdateRule | DeleteRule => (true, true, false),
+            UpdateRuleGroup => (true, false, true),
+        };
+        if self.policy_id.is_some() != policy
+            || self.rule_id.is_some() != rule
+            || self.group_id.is_some() != group
+        {
+            return Err(SdcError::InvalidInput(
+                "NAT write identifiers do not match the action: every action but create_policy \
+                 takes policy_id, update_rule and delete_rule take rule_id, and only \
+                 update_rule_group takes group_id (rules inside a group are not supported)",
+            ));
+        }
+        let (has_body, has_before) = match self.action {
+            CreatePolicy | CreateRule | CreateRuleGroup => (true, false),
+            UpdatePolicy | UpdateRule | UpdateRuleGroup => (true, true),
+            DeletePolicy | DeleteRule => (false, true),
+        };
+        if has_body {
+            crate::client::validate_object_body(&self.request)?;
+        } else if !self.request.is_null() {
+            return Err(SdcError::InvalidInput("a NAT delete takes no body"));
+        }
+        if has_before != self.before.is_object() || (!has_before && !self.before.is_null()) {
+            return Err(SdcError::PreparedChange(
+                "prepared NAT write has the wrong prior state for its action".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Revalidate shape, bounds, and digest integrity.
     ///
     /// # Errors
@@ -158,11 +206,7 @@ impl SdcPreparedNatWrite {
                 "prepared NAT write does not match its digest".to_owned(),
             ));
         }
-        if crate::redact::contains_redaction_marker(&self.request) {
-            return Err(SdcError::InvalidInput(
-                "write body contains a redaction marker; re-read the field value out-of-band",
-            ));
-        }
+        self.check_shape()?;
         if matches!(
             self.action,
             NatWriteOperation::CreateRuleGroup | NatWriteOperation::UpdateRuleGroup
@@ -576,9 +620,13 @@ mod tests {
                 action,
                 Some("p".to_owned()),
                 None,
-                Some("g".to_owned()),
+                (action == NatWriteOperation::UpdateRuleGroup).then(|| "g".to_owned()),
                 json!({"name": "g", "description": description}),
-                Value::Null,
+                if action == NatWriteOperation::UpdateRuleGroup {
+                    json!({"name": "g"})
+                } else {
+                    Value::Null
+                },
             )
         };
         for action in [
@@ -624,5 +672,85 @@ mod tests {
             Value::Null,
         );
         assert!(result.is_ok());
+    }
+
+    fn build(
+        action: NatWriteOperation,
+        ids: [bool; 3],
+        request: Value,
+        before: Value,
+    ) -> Result<SdcPreparedNatWrite, SdcError> {
+        let [policy, rule, group] = ids.map(|present| present.then(|| "id-1".to_owned()));
+        SdcPreparedNatWrite::new(action, policy, rule, group, request, before)
+    }
+
+    #[test]
+    fn each_action_accepts_only_its_own_shape() {
+        use NatWriteOperation::*;
+        let body = || json!({"name": "n"});
+        let seen = || json!({"name": "old"});
+        let cases = [
+            (CreatePolicy, [false, false, false], body(), Value::Null),
+            (UpdatePolicy, [true, false, false], body(), seen()),
+            (DeletePolicy, [true, false, false], Value::Null, seen()),
+            (CreateRule, [true, false, false], body(), Value::Null),
+            (UpdateRule, [true, true, false], body(), seen()),
+            (DeleteRule, [true, true, false], Value::Null, seen()),
+            (CreateRuleGroup, [true, false, false], body(), Value::Null),
+            (UpdateRuleGroup, [true, false, true], body(), seen()),
+        ];
+        for (action, ids, request, before) in cases {
+            build(action, ids, request.clone(), before.clone()).expect("the proper shape");
+            // Every identifier is required when used and refused when not.
+            for index in 0..3 {
+                let mut wrong = ids;
+                wrong[index] = !wrong[index];
+                assert!(
+                    build(action, wrong, request.clone(), before.clone()).is_err(),
+                    "{action:?} accepted identifiers {wrong:?}"
+                );
+            }
+            let wrong_request = if request.is_null() {
+                body()
+            } else {
+                Value::Null
+            };
+            assert!(
+                build(action, ids, wrong_request, before.clone()).is_err(),
+                "{action:?} accepted the wrong kind of body"
+            );
+        }
+    }
+
+    #[test]
+    fn an_update_plan_drops_the_position_sdc_ignores() {
+        for (action, ids) in [
+            (NatWriteOperation::UpdateRule, [true, true, false]),
+            (NatWriteOperation::UpdateRuleGroup, [true, false, true]),
+        ] {
+            let prepared = build(
+                action,
+                ids,
+                json!({"name": "n", "position": 4}),
+                json!({"name": "n"}),
+            )
+            .expect("position is allowed by the spec on update");
+            assert_eq!(prepared.request(), &json!({"name": "n"}));
+            assert_eq!(prepared.plan()["after"], json!({"name": "n"}));
+        }
+    }
+
+    #[test]
+    fn a_body_the_client_would_not_send_is_refused_at_prepare() {
+        let huge = json!({"name": "x".repeat(1 << 20)});
+        assert!(
+            build(
+                NatWriteOperation::CreatePolicy,
+                [false; 3],
+                huge,
+                Value::Null
+            )
+            .is_err()
+        );
     }
 }

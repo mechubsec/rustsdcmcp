@@ -13,6 +13,11 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- `prepare_*` now refuses a write body the client would not send (over 1 MiB),
+  so it cannot be approved and then fail at apply.
+- `prepare_sdc_nat_write` checks each action's shape: only the identifiers that
+  action uses, no body on delete, a body on create and update. `position` on a
+  rule or rule-group update is dropped from the plan, because SDC ignores it.
 - License and certificate installs are now sent as `multipart/form-data`, as the
   API spec requires. The install body takes only the spec's fields, all strings,
   and file fields carry the file's text. A change set prepared earlier with other

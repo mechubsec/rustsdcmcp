@@ -265,6 +265,10 @@ impl SdcPreparedLicenseWrite {
             ));
         }
         self.action.form_parts(&self.request)?;
+        // A delete goes out as JSON; installs are multipart and checked above.
+        if self.action == LicenseWriteOperation::DeleteCertificate {
+            crate::client::validate_object_body(&self.request)?;
+        }
         let plan = plan_artifact(self.action, &self.device_uuid, &self.request, &self.before);
         if canonical_digest(&plan).map_err(|error| SdcError::PreparedChange(error.to_string()))?
             != self.plan_digest
@@ -1073,5 +1077,19 @@ mod tests {
         )
         .expect_err("a redaction marker in the request body must be refused");
         assert!(matches!(error, SdcError::InvalidInput(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_body_the_client_would_not_send_is_refused_at_prepare() {
+        let result = SdcPreparedLicenseWrite::new(
+            LicenseWriteOperation::DeleteCertificate,
+            "device-1".to_owned(),
+            json!({"name": "x".repeat(1 << 20), "type": "CA"}),
+            json!({}),
+        );
+        assert!(
+            matches!(result, Err(SdcError::InvalidInput(_))),
+            "{result:?}"
+        );
     }
 }

@@ -187,10 +187,9 @@ impl SdcPreparedFirewallWrite {
                 "firewall policy create requires an integer `order` of 1 or more",
             ));
         }
-        if crate::redact::contains_redaction_marker(&self.request) {
-            return Err(SdcError::InvalidInput(
-                "write body contains a redaction marker; re-read the field value out-of-band",
-            ));
+        // The client's own body rules, applied before anyone approves the plan.
+        if !self.request.is_null() {
+            crate::client::validate_object_body(&self.request)?;
         }
         if let Some(uuid) = self.uuid.as_deref()
             && (uuid.is_empty()
@@ -552,5 +551,19 @@ mod tests {
         }
         assert!(!SdcError::Timeout.is_definitive_rejection());
         assert!(!SdcError::MutationOutcomeUnknown.is_definitive_rejection());
+    }
+
+    #[test]
+    fn a_body_the_client_would_not_send_is_refused_at_prepare() {
+        let result = SdcPreparedFirewallWrite::new(
+            FirewallWriteOperation::CreatePolicy,
+            None,
+            json!({"order": 1, "name": "x".repeat(1 << 20)}),
+            Value::Null,
+        );
+        assert!(
+            matches!(result, Err(SdcError::InvalidInput(_))),
+            "{result:?}"
+        );
     }
 }

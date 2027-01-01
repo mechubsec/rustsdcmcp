@@ -2893,9 +2893,11 @@ const MAX_WRITE_BODY_BYTES: usize = 1024 * 1024;
 
 /// Reject write bodies that are not a bounded, non-empty JSON object.
 ///
+/// Prepare runs this too, so nothing can be approved that cannot be sent.
+///
 /// SDC object definitions are small; a scalar, an array, or a megabyte-scale
 /// body indicates a caller error rather than a legitimate write.
-fn validate_object_body(body: &Value) -> Result<(), SdcError> {
+pub(crate) fn validate_object_body(body: &Value) -> Result<(), SdcError> {
     let Value::Object(fields) = body else {
         return Err(SdcError::InvalidInput(
             "object write body must be a JSON object",
