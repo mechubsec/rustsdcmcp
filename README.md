@@ -25,8 +25,8 @@ You need Debian 13 on x86-64 (an unprivileged LXC is recommended), root, `curl`,
 
 ```bash
 mkdir rsdc-install && cd rsdc-install
-base=https://github.com/mechubsec/rustsdcmcp/releases/download/v1.1.1
-tarball=rustsdcmcp_1.1.1.20261226.8fcc214a42e1_amd64.tar.gz
+base=https://github.com/mechubsec/rustsdcmcp/releases/download/v1.2.0
+tarball=rustsdcmcp_1.2.0.20270101.841b8c6d1f7b_amd64.tar.gz
 curl -fsSL --remote-name-all "$base/$tarball{,.sha256,.cosign.bundle}"
 sha256sum -c "$tarball.sha256" &&
 cosign verify-blob \
@@ -34,20 +34,20 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository mechubsec/rustsdcmcp \
   --certificate-github-workflow-trigger release \
-  --certificate-github-workflow-ref refs/tags/v1.1.1 \
+  --certificate-github-workflow-ref refs/tags/v1.2.0 \
   --bundle "$tarball.cosign.bundle" "$tarball" &&
 tar -xzf "$tarball" &&
 "./${tarball%.tar.gz}/packaging/lxc/install.sh"
 ```
 
-The installer does not start the service. A container image, `ghcr.io/mechubsec/rustsdcmcp:1.1.1`, is also published; see [running in Docker](docs/HOW-TO-SETUP-DOCKER.md). To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#build-from-approved-source).
+The installer does not start the service. A container image, `ghcr.io/mechubsec/rustsdcmcp:1.2.0`, is also published; see [running in Docker](docs/HOW-TO-SETUP-DOCKER.md). To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#build-from-approved-source).
 
 ### With an AI agent
 
 Paste this into your AI coding agent:
 
 ```text
-Install rustsdcmcp v1.1.1 from https://github.com/mechubsec/rustsdcmcp.
+Install rustsdcmcp v1.2.0 from https://github.com/mechubsec/rustsdcmcp.
 It needs Debian 13 on x86-64, root, curl, cosign, outbound HTTPS to
 api.sdcloud.juniperclouds.net and a Security Director Cloud API token.
 Ask me where to install it, and ask before you install curl or cosign.
@@ -58,7 +58,7 @@ password or key, and never print one. Never turn off TLS or signature checks.
 Give the client the read-only tool list only, and never use --lab-mode.
 Stop for my approval before you start the service, connect it to my tenant or
 change anything on a running system.
-Prove it works: "rustsdcmcp --version" prints 1.1.1, and get_sdc_tenant_scope
+Prove it works: "rustsdcmcp --version" prints 1.2.0, and get_sdc_tenant_scope
 answers through the client.
 ```
 
