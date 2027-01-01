@@ -1455,64 +1455,14 @@ impl ChangeManager {
         request: Value,
         cancellation: &CancellationToken,
     ) -> Result<crate::LicensePrepareResult, SdcError> {
-        use crate::LicenseWriteOperation::*;
         // Read the device's current license or certificate state so the digest
         // binds to observed reality and apply can detect drift.
-        let before = match action {
-            InstallLicense => {
-                // Fetch all licenses on this device to capture the state before adding another
-                self.client
-                    .list_licenses(
-                        &device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        cancellation,
-                    )
-                    .await?
-            }
-            InstallCaCertificate => {
-                // Fetch all CA certificates on this device
-                self.client
-                    .list_device_ca_certificates(
-                        &device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        cancellation,
-                    )
-                    .await?
-            }
-            InstallLocalCertificate => {
-                // Fetch all local certificates on this device
-                self.client
-                    .list_device_local_certificates(
-                        &device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        cancellation,
-                    )
-                    .await?
-            }
-            DeleteCertificate => {
-                // Fetch both certificate types since delete can target either
-                let ca_certs = self
-                    .client
-                    .list_device_ca_certificates(
-                        &device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        cancellation,
-                    )
-                    .await?;
-                let local_certs = self
-                    .client
-                    .list_device_local_certificates(
-                        &device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        cancellation,
-                    )
-                    .await?;
-                serde_json::json!({
-                    "ca_certificates": ca_certs,
-                    "local_certificates": local_certs,
-                })
-            }
-        };
+        let before =
+            crate::license_write::observe_state(&self.client, action, &device_uuid, cancellation)
+                .await?;
+        if action == crate::LicenseWriteOperation::DeleteCertificate {
+            crate::license_write::check_delete_target(&request, &before)?;
+        }
         let prepared = crate::SdcPreparedLicenseWrite::new(action, device_uuid, request, before)?;
         let change_set = self
             .coordinator
@@ -4955,6 +4905,127 @@ mod tests {
         server.abort();
     }
 
+    /// A device holding `names` as CA certificates, served one page at a time.
+    async fn paged_device(
+        names: Arc<std::sync::Mutex<Vec<String>>>,
+    ) -> (Url, tokio::task::JoinHandle<()>) {
+        let app = Router::new()
+            .route(
+                "/api/v1/devices/device-456/ca_certificates",
+                get(
+                    move |axum::extract::Query(query): axum::extract::Query<
+                        std::collections::HashMap<String, String>,
+                    >| {
+                        let names = names.lock().expect("test mutex").clone();
+                        let number = |key: &str| query[key].parse::<usize>().expect("number");
+                        let items: Vec<Value> = names
+                            .iter()
+                            .skip(number("from"))
+                            .take(number("size"))
+                            .map(|name| json!({"name": name}))
+                            .collect();
+                        async move { Json(json!({"items": items, "count": names.len()})) }
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/devices/device-456/local_certificates",
+                get(|| async { Json(json!({"items": [], "count": 0})) }),
+            );
+        serve(app).await
+    }
+
+    fn paged_manager(base_url: &str) -> (SdcClient, ChangeManager) {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let client = SdcClient::from_test_parts(base_url, "test-secret".to_owned(), 64 * 1024, 100);
+        let manager = ChangeManager::load(
+            client.clone(),
+            "tenant-a",
+            base_url.to_owned(),
+            None,
+            Duration::from_secs(60),
+            false,
+            None,
+            None,
+        )
+        .expect("change manager");
+        (client, manager)
+    }
+
+    #[tokio::test]
+    async fn certificate_state_covers_every_page() {
+        let names = Arc::new(std::sync::Mutex::new(
+            (0..150).map(|n| format!("ca-{n}")).collect::<Vec<_>>(),
+        ));
+        let (base_url, server) = paged_device(names.clone()).await;
+        let (client, manager) = paged_manager(base_url.as_str());
+        let cancellation = CancellationToken::new();
+        let prepared = manager
+            .prepare_license_write(
+                "alice".to_owned(),
+                crate::LicenseWriteOperation::DeleteCertificate,
+                "device-456".to_owned(),
+                json!({"name": "ca-140", "type": "CA"}),
+                &cancellation,
+            )
+            .await
+            .expect("prepare")
+            .prepared_change;
+        assert_eq!(
+            prepared.before()["ca_certificates"]["items"]
+                .as_array()
+                .expect("items")
+                .len(),
+            150
+        );
+
+        names.lock().expect("test mutex")[140] = "someone-elses".to_owned();
+        let transaction = crate::SdcLicenseTransaction::new(
+            client,
+            prepared.plan_digest().to_owned(),
+            cancellation,
+        );
+        let staged = transaction
+            .stage(std::slice::from_ref(&prepared))
+            .await
+            .expect("stages");
+        let result = transaction.validate(&staged).await;
+        assert!(matches!(result, Err(SdcError::TargetDrifted)), "{result:?}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn certificate_delete_must_name_exactly_one_certificate() {
+        let names = Arc::new(std::sync::Mutex::new(vec![
+            "one".to_owned(),
+            "twice".to_owned(),
+            "twice".to_owned(),
+        ]));
+        let (base_url, server) = paged_device(names).await;
+        let (_, manager) = paged_manager(base_url.as_str());
+        for request in [
+            json!({"name": "absent", "type": "CA"}),
+            json!({"name": "twice", "type": "CA"}),
+            json!({"name": "one", "type": "LOCAL"}),
+            json!({"name": "one"}),
+        ] {
+            let result = manager
+                .prepare_license_write(
+                    "alice".to_owned(),
+                    crate::LicenseWriteOperation::DeleteCertificate,
+                    "device-456".to_owned(),
+                    request.clone(),
+                    &CancellationToken::new(),
+                )
+                .await;
+            assert!(
+                matches!(result, Err(SdcError::InvalidInput(_))),
+                "{request} was accepted"
+            );
+        }
+        server.abort();
+    }
+
     #[tokio::test]
     async fn certificate_delete_refuses_drift_through_full_prepare_path() {
         // DeleteCertificate is the sharp case: drift means deleting the wrong cert.
@@ -5011,7 +5082,7 @@ mod tests {
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::DeleteCertificate,
                 "device-456".to_owned(),
-                json!({"certificate_id": "ca-1"}),
+                json!({"name": "original-ca", "type": "CA"}),
                 &cancellation,
             )
             .await

@@ -427,6 +427,24 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
         let segments = firewall_scope_segments(policy_uuid, scope, "heirarchy")?;
+        let (items, count) = self.list_complete(&segments, cancellation).await?;
+        let Some(count) = count else {
+            return Err(SdcError::InvalidInput(
+                "firewall scope ordering response lacks a numeric count",
+            ));
+        };
+        Ok(serde_json::json!({ "items": items, "count": count }))
+    }
+
+    /// Every item of one collection, with the count SDC reports for it.
+    ///
+    /// For state that a change is bound to: a partial read is an error, never a
+    /// shorter answer.
+    pub(crate) async fn list_complete(
+        &self,
+        segments: &[&str],
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<Value>, Option<u64>), SdcError> {
         let size = self.max_page_size.min(LAYOUT_PAGE_SIZE);
         let mut items: Vec<Value> = Vec::new();
         let count = loop {
@@ -437,20 +455,28 @@ impl SdcClient {
                 .iter()
                 .map(|(key, value)| (key.as_str(), value.as_str()))
                 .collect::<Vec<_>>();
-            let body: Value = self.get(&segments, &borrowed, cancellation).await?;
-            let (Some(page_items), Some(count)) = (
-                body.get("items").and_then(Value::as_array),
-                body.get("count").and_then(Value::as_u64),
-            ) else {
-                return Err(SdcError::InvalidInput(
-                    "firewall scope ordering response lacks an items list or numeric count",
-                ));
+            let body: Value = self.get(segments, &borrowed, cancellation).await?;
+            // The spec types some counts as integers and some as strings.
+            let count = body.get("count").and_then(|count| {
+                count
+                    .as_u64()
+                    .or_else(|| count.as_str().and_then(|text| text.parse().ok()))
+            });
+            let page_items = match body.get("items") {
+                Some(Value::Array(page_items)) => page_items.as_slice(),
+                // An empty collection may omit `items` altogether.
+                None if body.is_object() => &[],
+                _ => {
+                    return Err(SdcError::InvalidInput(
+                        "SDC list response lacks an items list",
+                    ));
+                }
             };
             let short = page_items.len() < size as usize;
-            items.extend(page_items.iter().cloned());
+            items.extend_from_slice(page_items);
             if items.len() > MAX_LAYOUT_ITEMS {
                 return Err(SdcError::InvalidInput(
-                    "firewall scope is too large to bind an ordering to a change",
+                    "collection is too large to bind to a change",
                 ));
             }
             if short {
@@ -459,12 +485,12 @@ impl SdcClient {
         };
         // A short read must never be bound: the count SDC reports is a floor
         // on what was returned (it may count rules only, not groups).
-        if (items.len() as u64) < count {
+        if count.is_some_and(|count| (items.len() as u64) < count) {
             return Err(SdcError::InvalidInput(
-                "firewall scope ordering is incomplete; refusing to bind it to a change",
+                "SDC list is incomplete; refusing to bind it to a change",
             ));
         }
-        Ok(serde_json::json!({ "items": items, "count": count }))
+        Ok((items, count))
     }
 
     /// Move firewall policy rules within one scope.
@@ -2972,7 +2998,7 @@ fn firewall_scope_segments<'a>(
     ])
 }
 
-fn validate_atom(field: &'static str, value: &str) -> Result<(), SdcError> {
+pub(crate) fn validate_atom(field: &'static str, value: &str) -> Result<(), SdcError> {
     if value.is_empty()
         || value.len() > 256
         || value
