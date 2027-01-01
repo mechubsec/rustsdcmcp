@@ -4,7 +4,7 @@ Detail behind the [README](../README.md): the tool surface, transports, security
 
 ## Tool surface
 
-`rustsdcmcp` exposes **81 MCP tools**: 60 bounded read tools and 21 change-control tools. The surface covers the part of the SDC API that manages SRX devices and their policy; the rest of the product's API is deliberately out of scope. SDC is the management plane, so this server talks HTTPS REST to the portal, where [`rustjunosmcp`](https://github.com/mechubsec/rustjunosmcp) talks NETCONF to individual SRX devices.
+`rustsdcmcp` exposes **82 MCP tools**: 60 bounded read tools and 22 change-control tools. The surface covers the part of the SDC API that manages SRX devices and their policy; the rest of the product's API is deliberately out of scope. SDC is the management plane, so this server talks HTTPS REST to the portal, where [`rustjunosmcp`](https://github.com/mechubsec/rustjunosmcp) talks NETCONF to individual SRX devices.
 
 ## Transports
 
@@ -18,7 +18,7 @@ A stdio caller is unauthenticated, so every write tool (prepare, approve, apply,
 
 ### Tool listing mode
 
-`--tool-mode full|compact` (env `MCP_TOOL_MODE`, default `full`) controls what `tools/list` advertises. `compact` lists only `list_sdc_resources`, `get_sdc_resource`, `get_sdc_tenant_scope` and the change-set tools (`get_sdc_change_set`, `get_sdc_change_set_details`, `approve_sdc_change_set`, `apply_sdc_change_set`). It is listing only: it never widens token scopes, every tool stays callable, and the token's tool and tenant scopes still authorize each call.
+`--tool-mode full|compact` (env `MCP_TOOL_MODE`, default `full`) controls what `tools/list` advertises. `compact` lists only `list_sdc_resources`, `get_sdc_resource`, `get_sdc_tenant_scope` and the change-set tools (`get_sdc_change_set`, `get_sdc_change_set_details`, `approve_sdc_change_set`, `cancel_sdc_change_set`, `apply_sdc_change_set`). It is listing only: it never widens token scopes, every tool stays callable, and the token's tool and tenant scopes still authorize each call.
 
 ## Security design
 

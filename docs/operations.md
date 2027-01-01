@@ -413,6 +413,9 @@ There is no directly callable deploy tool.
 2. A different authenticated principal calls `approve_sdc_change_set` with the
    exact plan digest before its TTL expires.
 3. The original owner calls `apply_sdc_change_set` with both digests.
+   Until then the owner or the approver can withdraw the change set with
+   `cancel_sdc_change_set`; in lab mode there is no approver, so only the owner
+   can. Tokens need the tool named explicitly, like every write tool.
 4. `mecmcp-changeset` revalidates ownership, approval, fingerprints, and policy
    signature before the SDC deploy request is submitted.
    Immediately before it is submitted, the server previews the same targets

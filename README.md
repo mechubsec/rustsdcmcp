@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-393834.svg"></a>
 </p>
 
-An MCP server for HPE Juniper Security Director Cloud (SDC), the portal that manages an SRX estate. It gives an AI agent 81 tools: 60 that read and 21 for changes, which go through prepare, approval by a second person or token, and apply. One SDC change can affect many firewalls.
+An MCP server for HPE Juniper Security Director Cloud (SDC), the portal that manages an SRX estate. It gives an AI agent 82 tools: 60 that read and 22 for changes, which go through prepare, approval by a second person or token, and apply. One SDC change can affect many firewalls.
 
 ## How to install
 

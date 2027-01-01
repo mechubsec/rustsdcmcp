@@ -20,7 +20,8 @@ fn tool_registry_has_expected_unique_surface() {
     // signature/profile prepare/apply pair, so 60 reads / 20 writes. The IPS
     // rule batch added prepare_sdc_ips_rule_batch (applied through
     // apply_sdc_ips_write), so 60 reads / 21 writes.
-    assert_eq!(KNOWN_TOOLS.len(), 81);
+    // cancel_sdc_change_set withdraws a change set: 60 reads / 22 writes.
+    assert_eq!(KNOWN_TOOLS.len(), 82);
     assert_eq!(
         KNOWN_TOOLS.iter().copied().collect::<BTreeSet<_>>().len(),
         KNOWN_TOOLS.len()
@@ -38,6 +39,7 @@ fn tool_registry_has_expected_unique_surface() {
             "apply_sdc_nat_write",
             "apply_sdc_object_write",
             "approve_sdc_change_set",
+            "cancel_sdc_change_set",
             "discard_sdc_operation",
             "prepare_sdc_device_inventory_sync",
             "prepare_sdc_firewall_layout_write",
@@ -122,6 +124,8 @@ fn write_tools_are_all_registered_and_named_for_their_lifecycle() {
             tool.starts_with("prepare_")
                 || tool.starts_with("approve_")
                 || tool.starts_with("apply_")
+                // cancel withdraws a change set before apply.
+                || tool.starts_with("cancel_")
                 // discard is a lifecycle operation rather than a phase: it clears
                 // a wedged operation so applies are unblocked, not a change-control
                 // phase like prepare/approve/apply.
@@ -231,6 +235,7 @@ fn redacted_tools_call_finish_redacted() {
         "prepare_sdc_ips_rule_batch",
         "prepare_sdc_nat_write",
         "approve_sdc_change_set",
+        "cancel_sdc_change_set",
         "apply_sdc_change_set",
         "apply_sdc_firewall_write",
         "apply_sdc_firewall_rule_write",

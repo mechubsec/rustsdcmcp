@@ -2683,6 +2683,23 @@ impl ChangeManager {
             .map_err(|error| SdcError::ChangeControl(error.to_string()))
     }
 
+    /// Withdraw a change set that has not been applied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SdcError::ChangeControl`] when the change set is unknown, is
+    /// applying or applied, or `principal` is neither its owner nor approver.
+    pub async fn cancel(
+        &self,
+        change_set_id: String,
+        principal: String,
+    ) -> Result<ChangeSetOutput, SdcError> {
+        self.coordinator
+            .cancel_change_set(change_set_id, self.tenant.clone(), principal)
+            .await
+            .map_err(|error| SdcError::ChangeControl(error.to_string()))
+    }
+
     /// Discard a terminal-but-unreconciled operation so applies are unblocked.
     ///
     /// A failed deploy leaves an operation that refuses every later apply on the
@@ -3687,6 +3704,36 @@ mod tests {
     /// A policy assigned to many devices is deployed to the one device that was
     /// previewed and approved. The pinned spec has the batch endpoint deploy to
     /// every assigned device, so that endpoint must not be used at all.
+    #[tokio::test]
+    async fn a_cancelled_change_set_cannot_be_applied_or_approved() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let manager = lab_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = prepare_one(&manager, &cancellation).await;
+        let id = prepared.change_set.change_set_id.clone();
+        let digest = prepared.change_set.digest.clone();
+
+        manager
+            .cancel(id.clone(), "mallory".to_owned())
+            .await
+            .expect_err("only the owner or approver may cancel");
+        manager
+            .cancel(id.clone(), "alice".to_owned())
+            .await
+            .expect("owner cancels an approved change set");
+
+        apply_prepared(&manager, prepared, &cancellation)
+            .await
+            .expect_err("a cancelled change set is not applied");
+        manager
+            .approve(id, "bob".to_owned(), digest, mecmcp_audit::ActorType::Human)
+            .await
+            .expect_err("a cancelled change set cannot be approved again");
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+        server.abort();
+    }
+
     #[tokio::test]
     async fn deploy_sends_exactly_the_approved_targets_to_selective_deploy() {
         let calls = Arc::new(Calls::default());
