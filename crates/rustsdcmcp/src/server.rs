@@ -93,6 +93,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "get_sdc_deploy_device_result",
     "prepare_sdc_policy_deploy",
     "approve_sdc_change_set",
+    "cancel_sdc_change_set",
     "apply_sdc_change_set",
     "get_sdc_change_set",
     "get_sdc_change_set_details",
@@ -126,6 +127,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
 pub const WRITE_TOOLS: &[&str] = &[
     "prepare_sdc_policy_deploy",
     "approve_sdc_change_set",
+    "cancel_sdc_change_set",
     "apply_sdc_change_set",
     "prepare_sdc_object_write",
     "apply_sdc_object_write",
@@ -169,6 +171,7 @@ pub const SCOPED_READ_TOOLS: &[&str] = &["list_users_and_roles"];
 pub const WILDCARD_EXCLUDED_TOOLS: &[&str] = &[
     "prepare_sdc_policy_deploy",
     "approve_sdc_change_set",
+    "cancel_sdc_change_set",
     "apply_sdc_change_set",
     "prepare_sdc_object_write",
     "apply_sdc_object_write",
@@ -216,6 +219,7 @@ pub const COMPACT_TOOLS: &[&str] = &[
     "get_sdc_change_set",
     "get_sdc_change_set_details",
     "approve_sdc_change_set",
+    "cancel_sdc_change_set",
     "apply_sdc_change_set",
 ];
 
@@ -4125,6 +4129,32 @@ impl SdcHandler {
         Ok(finish_redacted(
             audit,
             self.changes.status(args.change_set_id).await,
+        ))
+    }
+
+    #[tool(
+        name = "cancel_sdc_change_set",
+        description = "Withdraw one SDC change set that has not been applied, including an approved one, so it can no longer be approved or applied. Only its owner or approver may cancel it."
+    )]
+    async fn cancel_sdc_change_set(
+        &self,
+        Parameters(args): Parameters<ChangeSetArgs>,
+        extensions: Extensions,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let caller = caller_from_extensions::<NoGrant>(&extensions);
+        let mut audit = audit_scope(
+            caller,
+            "cancel_sdc_change_set",
+            "cancel",
+            vec![args.tenant.clone()],
+        );
+        if let Err(error) = self.authorize(caller, "cancel_sdc_change_set", &args.tenant) {
+            audit.deny("scope");
+            return Ok(tool_error(error));
+        }
+        Ok(finish_redacted(
+            audit,
+            self.changes.cancel(args.change_set_id, owner(caller)).await,
         ))
     }
 

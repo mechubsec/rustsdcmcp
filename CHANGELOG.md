@@ -11,6 +11,12 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Added
+
+- `cancel_sdc_change_set` withdraws a change set that has not been applied,
+  including an approved one. Its owner or approver may call it. It is a write
+  tool, so a token must name it explicitly.
+
 ### Fixed
 
 - A firewall rule, NAT rule or NAT rule-group create with a `position` now
