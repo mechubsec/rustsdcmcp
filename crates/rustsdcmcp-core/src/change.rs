@@ -4906,7 +4906,7 @@ mod tests {
     }
 
     /// A device holding `names` as CA certificates, served one page at a time.
-    async fn paged_certificate_device(
+    async fn paged_device(
         names: Arc<std::sync::Mutex<Vec<String>>>,
     ) -> (Url, tokio::task::JoinHandle<()>) {
         let app = Router::new()
@@ -4935,7 +4935,7 @@ mod tests {
         serve(app).await
     }
 
-    fn certificate_manager(base_url: &str) -> (SdcClient, ChangeManager) {
+    fn paged_manager(base_url: &str) -> (SdcClient, ChangeManager) {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = SdcClient::from_test_parts(base_url, "test-secret".to_owned(), 64 * 1024, 100);
         let manager = ChangeManager::load(
@@ -4957,8 +4957,8 @@ mod tests {
         let names = Arc::new(std::sync::Mutex::new(
             (0..150).map(|n| format!("ca-{n}")).collect::<Vec<_>>(),
         ));
-        let (base_url, server) = paged_certificate_device(names.clone()).await;
-        let (client, manager) = certificate_manager(base_url.as_str());
+        let (base_url, server) = paged_device(names.clone()).await;
+        let (client, manager) = paged_manager(base_url.as_str());
         let cancellation = CancellationToken::new();
         let prepared = manager
             .prepare_license_write(
@@ -5001,8 +5001,8 @@ mod tests {
             "twice".to_owned(),
             "twice".to_owned(),
         ]));
-        let (base_url, server) = paged_certificate_device(names).await;
-        let (_, manager) = certificate_manager(base_url.as_str());
+        let (base_url, server) = paged_device(names).await;
+        let (_, manager) = paged_manager(base_url.as_str());
         for request in [
             json!({"name": "absent", "type": "CA"}),
             json!({"name": "twice", "type": "CA"}),
