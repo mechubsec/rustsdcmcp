@@ -493,6 +493,19 @@ impl SdcClient {
         Ok((items, count))
     }
 
+    /// The complete rule and rule-group ordering of one NAT policy.
+    pub(crate) async fn get_nat_layout(
+        &self,
+        policy_id: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<Value, SdcError> {
+        validate_atom("policy_id", policy_id)?;
+        let segments = ["api", "v1", "policies", "nat", policy_id, "hierarchy"];
+        let (items, count) = self.list_complete(&segments, cancellation).await?;
+        let count = count.unwrap_or(items.len() as u64);
+        Ok(serde_json::json!({ "items": items, "count": count }))
+    }
+
     /// Move firewall policy rules within one scope.
     ///
     /// # Errors

@@ -99,8 +99,8 @@ pub struct FirewallRuleLocation {
 impl SdcPreparedFirewallRuleWrite {
     /// Build a canonical, digest-bound rule write.
     ///
-    /// `before` is the rule's observed state for update and delete, and
-    /// `Value::Null` for create.
+    /// `before` is the rule's observed state for update and delete, the scope's
+    /// ordering for a create with a `position`, and `Value::Null` otherwise.
     ///
     /// # Errors
     ///
@@ -253,7 +253,13 @@ impl SdcPreparedFirewallRuleWrite {
             .is_some_and(|fields| fields.contains_key("position"));
         let shape_ok = match self.action {
             FirewallRuleWriteOperation::Create => {
-                !has_rule && request_is_populated_object && self.before.is_null()
+                !has_rule
+                    && request_is_populated_object
+                    && if is_positioned(&self.request) {
+                        self.before.is_object()
+                    } else {
+                        self.before.is_null()
+                    }
             }
             FirewallRuleWriteOperation::Update => {
                 has_rule
@@ -294,6 +300,12 @@ impl SdcPreparedFirewallRuleWrite {
         }
         Ok(())
     }
+}
+
+/// Whether a create asks to land at a particular place, which binds it to the
+/// ordering observed at prepare.
+pub(crate) fn is_positioned(request: &Value) -> bool {
+    !request["position"].is_null()
 }
 
 fn plan_artifact(
@@ -360,24 +372,35 @@ impl SdcFirewallRuleTransaction {
 
     /// Re-read the target and report whether it still matches its plan.
     ///
-    /// Create has no prior rule, so it is vacuously unchanged.
+    /// A positioned create is compared against the scope's ordering. One with
+    /// no position has no prior state, so it is vacuously unchanged.
     async fn target_unchanged(
         &self,
         staged: &SdcPreparedFirewallRuleWrite,
     ) -> Result<bool, SdcError> {
-        let Some(rule_uuid) = staged.rule_uuid() else {
-            return Ok(true);
+        let current = match staged.rule_uuid() {
+            Some(rule_uuid) => {
+                self.client
+                    .get_firewall_rule_at(
+                        staged.policy_uuid(),
+                        staged.scope().as_str(),
+                        staged.group_uuid(),
+                        rule_uuid,
+                        &self.cancellation,
+                    )
+                    .await?
+            }
+            None if staged.before().is_null() => return Ok(true),
+            None => {
+                self.client
+                    .get_firewall_layout(
+                        staged.policy_uuid(),
+                        staged.scope().as_str(),
+                        &self.cancellation,
+                    )
+                    .await?
+            }
         };
-        let current = self
-            .client
-            .get_firewall_rule_at(
-                staged.policy_uuid(),
-                staged.scope().as_str(),
-                staged.group_uuid(),
-                rule_uuid,
-                &self.cancellation,
-            )
-            .await?;
         let digest = |value: &Value| {
             canonical_digest(value).map_err(|error| SdcError::PreparedChange(error.to_string()))
         };
@@ -580,11 +603,16 @@ mod tests {
     }
 
     fn create(location: FirewallRuleLocation, body: Value) -> SdcPreparedFirewallRuleWrite {
+        let before = if is_positioned(&body) {
+            json!({"items": [], "count": 0})
+        } else {
+            Value::Null
+        };
         SdcPreparedFirewallRuleWrite::new(
             FirewallRuleWriteOperation::Create,
             location,
             body,
-            Value::Null,
+            before,
         )
         .expect("valid create")
     }

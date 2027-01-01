@@ -1378,7 +1378,8 @@ pub struct PrepareFirewallRuleArgs {
     /// Rule UUID. Required for update and delete, absent for create.
     #[serde(default)]
     pub rule_uuid: Option<String>,
-    /// Zero-based insert position for create (0 = top). Create only.
+    /// Zero-based insert position for create (0 = top). Create only. Apply
+    /// refuses if the rule ordering changed after prepare.
     #[serde(default)]
     pub position: Option<u32>,
     /// Rule definition. Required for create and update, absent for delete.
