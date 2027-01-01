@@ -146,6 +146,18 @@ impl SdcPreparedObjectWrite {
         )
     }
 
+    /// Advisory warnings for the approver. They are not part of the digest.
+    #[must_use]
+    pub fn warnings(&self) -> Vec<String> {
+        let schema = match self.resource {
+            WritableResource::Addresses => "AddressInput",
+            WritableResource::Applications => "ApplicationInput",
+            WritableResource::Services => "ServicesInput",
+            WritableResource::Schedulers => "SchedulerInput",
+        };
+        crate::warnings::write_warnings(schema, &self.before, &self.request)
+    }
+
     /// Revalidate shape, bounds, and digest integrity.
     ///
     /// # Errors

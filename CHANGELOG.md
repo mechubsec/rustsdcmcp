@@ -23,6 +23,12 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Added
 
+- Address, application, service, scheduler, firewall rule and NAT write plans
+  now carry `warnings` for the approver, in the `prepare_*` result and in
+  `get_sdc_change_set_details`: fields not in the API schema, fields set now
+  that the write leaves out or empties, and firewall permit rules with no
+  specific source and destination address or no session logging. Warnings do
+  not refuse a write or change its digest.
 - `cancel_sdc_change_set` withdraws a change set that has not been applied,
   including an approved one. Its owner or approver may call it. It is a write
   tool, so a token must name it explicitly.
