@@ -11,15 +11,25 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
-### Changed
+## `v1.2.0` — 2027-01-01
 
-- Device identifiers used in request paths must now be UUIDs, as the SDC API
+### Upgrade notes
+
+- **Change sets still pending at upgrade can no longer be approved or applied.**
+  Each one holds its owner's pending slot until it is cancelled with
+  `cancel_sdc_change_set` or expires; then prepare again.
+- **Tokens need `cancel_sdc_change_set` named in their tool scope** to use it.
+  It is a write tool, so a wildcard scope does not grant it.
+- **Device identifiers used in request paths must be UUIDs**, as the SDC API
   specifies. Any other value is refused before a request is sent.
-- Change sets are now bound to `expected_tenant_id` as well as the `tenant`
-  alias and endpoint. One prepared for another Organization ID is refused at
-  approve and apply. This also applies once to every change set still pending
-  at upgrade: cancel it with `cancel_sdc_change_set` and prepare again (until
-  then, or until it expires, its owner cannot prepare another).
+- **Binary DER certificate files cannot be uploaded.** License and certificate
+  installs send files as text (license text or PEM), take only the API spec's
+  fields, all strings, and refuse anything else.
+- `delete_certificate` must carry `name` and `type` and match exactly one
+  certificate of that type.
+- `prepare_*` now refuses some requests it used to accept: a body over 1 MiB,
+  and for NAT writes an identifier or body that the action does not use
+  (including `group_id` on a rule action) or a missing body on create or update.
 
 ### Added
 
@@ -33,6 +43,19 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
   including an approved one. Its owner or approver may call it. It is a write
   tool, so a token must name it explicitly.
 
+### Changed
+
+- The tool surface is now 82: 60 read tools and 22 change-control tools.
+- Dependency: junos-catalog v3.2.2 -> v3.4.0. The template path check now accepts
+  `set` lines that give a route-distinguisher value, a NAT match address or a
+  static NAT prefix, which it could reject as unknown paths before.
+- License and certificate change-set views now mask the request fields of an
+  install. Only `certificate_id` and `ca_profile_id` are shown. The stored
+  request and its digest are unchanged.
+- The SSH tunnel examples and unit template use a dedicated forwarding-only
+  `rustsdcmcp-tunnel` account and the key `~/.ssh/rustsdcmcp-tunnel`. The
+  installer does not create the account.
+
 ### Fixed
 
 - Error text in audit records is now redacted the same way as the error
@@ -40,7 +63,6 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - The streamable-HTTP listener no longer limits the whole server to 4
   concurrent tool calls. The shared per-target limit keys on `tenant`, and
   there is only one; the per-token (16) and global (64) limits still apply.
-
 - A firewall rule, NAT rule or NAT rule-group create with a `position` now
   records the rule ordering at prepare, shows it in the plan, and is refused at
   apply if the ordering changed. One prepared earlier without that record must
@@ -67,15 +89,6 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - `deployed_config`, `validated_config` and `template` fields now use the same
   Junos-aware redactor as `config_diff`, so they are no longer cut off at the
   first matching keyword.
-
-### Changed
-
-- Dependency: junos-catalog v3.2.2 -> v3.4.0. The template path check now accepts
-  `set` lines that give a route-distinguisher value, a NAT match address or a
-  static NAT prefix, which it could reject as unknown paths before.
-- License and certificate change-set views now mask the request fields of an
-  install. Only `certificate_id` and `ca_profile_id` are shown. The stored
-  request and its digest are unchanged.
 
 ## `v1.1.1` — 2026-12-26
 

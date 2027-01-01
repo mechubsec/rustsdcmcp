@@ -63,7 +63,7 @@ those in review.
 `rust-toolchain.toml` pins the build toolchain. Before building a binary or package to deploy, bind your checkout to the commit you intend to ship, usually a release tag:
 
 ```console
-approved_commit=$(git rev-parse v1.1.1^{commit})
+approved_commit=$(git rev-parse v1.2.0^{commit})
 git checkout --detach "$approved_commit"
 test "$(git rev-parse HEAD)" = "$approved_commit"
 cargo build --release --locked
