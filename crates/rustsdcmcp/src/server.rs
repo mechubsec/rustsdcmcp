@@ -24,7 +24,7 @@ use rustsdcmcp_core::{
     SdcClient, SdcError, WritableResource, apply_oob_drift, page_list, page_paired_lists,
     project_ca_certificates, project_license, project_licenses, project_local_certificates,
     project_users_and_roles, redact_rma_state, redact_secrets, redact_secrets_keeping_ips_patterns,
-    redact_secrets_keeping_ips_signature_names,
+    redact_secrets_keeping_ips_signature_names, redact_secrets_keeping_object_names,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -371,6 +371,15 @@ fn finish<T: Serialize>(mut audit: AuditScope, result: Result<T, SdcError>) -> C
 /// to the unredacted value.
 fn finish_redacted<T: Serialize>(audit: AuditScope, result: Result<T, SdcError>) -> CallToolResult {
     finish_redacted_with(audit, result, redact_secrets)
+}
+
+/// [`finish_redacted`] for the views an approver decides from: object names
+/// stay readable.
+fn finish_redacted_approval<T: Serialize>(
+    audit: AuditScope,
+    result: Result<T, SdcError>,
+) -> CallToolResult {
+    finish_redacted_with(audit, result, redact_secrets_keeping_object_names)
 }
 
 /// [`finish_redacted`] for a read of IPS signatures themselves: each
@@ -2597,7 +2606,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_firewall_write(
@@ -2672,7 +2681,7 @@ impl SdcHandler {
         // The projected view, not the raw result: `before` is captured from the
         // same endpoints the read tools serve, and returning it verbatim would
         // disclose through the write tools what the read tools drop (#55).
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_license_write(
@@ -2750,7 +2759,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_device_sync(owner(caller), args.device_uuids, &cancellation)
@@ -3547,7 +3556,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.client
                 .preview_device_result(&args.job_id, &args.device_id, &cancellation)
@@ -3605,7 +3614,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare(owner(caller), args.policies, &cancellation)
@@ -3705,7 +3714,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_object_write(
@@ -3887,7 +3896,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_firewall_rule_write(
@@ -3971,7 +3980,7 @@ impl SdcHandler {
             Ok(request) => request,
             Err(error) => return Ok(finish_redacted::<()>(audit, Err(error))),
         };
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_firewall_layout_write(owner(caller), request, &cancellation)
@@ -4038,7 +4047,7 @@ impl SdcHandler {
             audit.deny("scope");
             return Ok(tool_error(error));
         }
-        Ok(finish_redacted(
+        Ok(finish_redacted_approval(
             audit,
             self.changes
                 .prepare_nat_write(
@@ -4179,7 +4188,7 @@ impl SdcHandler {
         if is_ips_write(&prepared) {
             Ok(finish_redacted_ips(audit, prepared))
         } else {
-            Ok(finish_redacted(audit, prepared))
+            Ok(finish_redacted_approval(audit, prepared))
         }
     }
 }
