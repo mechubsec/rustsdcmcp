@@ -136,10 +136,11 @@ impl SdcPreparedLicenseWrite {
         plan_artifact(self.action, &self.device_uuid, &self.request, &self.before)
     }
 
-    /// This prepared write as the caller should see it: `before` projected.
+    /// This prepared write as the caller should see it: `before` projected and
+    /// `request` masked.
     ///
-    /// See `project_before` for why the projection lives here and not in
-    /// `Serialize` — the persisted and digested envelope must stay raw.
+    /// See `project_before` for why this lives here and not in `Serialize` —
+    /// the persisted and digested envelope must stay raw.
     ///
     /// # Errors
     ///
@@ -149,6 +150,9 @@ impl SdcPreparedLicenseWrite {
         let projected = projected_or_withheld(self.action, &self.before);
         if let Some(object) = value.as_object_mut() {
             object.insert("before".to_owned(), projected);
+            if let Some(request) = object.get_mut("request") {
+                mask_request(Some(self.action), request);
+            }
         }
         Ok(value)
     }
@@ -209,6 +213,29 @@ impl SdcPreparedLicenseWrite {
             ));
         }
         Ok(())
+    }
+}
+
+/// Request fields of an install that are identifiers, safe to show a caller.
+const VISIBLE_REQUEST_FIELDS: &[&str] = &["ca_profile_id", "certificate_id"];
+
+/// Mask the request of a write on its way to a caller.
+///
+/// Install requests carry file contents and passphrases under a body the
+/// caller composes freely, so this is an allowlist: every field not known to be
+/// an identifier is masked. A delete request only names what to delete.
+fn mask_request(action: Option<LicenseWriteOperation>, request: &mut Value) {
+    if action == Some(LicenseWriteOperation::DeleteCertificate) {
+        return;
+    }
+    let Some(fields) = request.as_object_mut() else {
+        *request = Value::from(crate::redact::REDACTED);
+        return;
+    };
+    for (name, value) in fields {
+        if !VISIBLE_REQUEST_FIELDS.contains(&name.as_str()) && !value.is_null() {
+            *value = Value::from(crate::redact::REDACTED);
+        }
     }
 }
 
@@ -628,7 +655,7 @@ pub struct LicenseApplyResult {
 
 impl LicenseApplyResult {
     /// This result as the caller should see it: the plan's before-state
-    /// projected onto the read-path allowlists (#55).
+    /// projected onto the read-path allowlists (#55) and its request masked.
     ///
     /// `action` is the operation the plan describes, which selects the
     /// allowlist. It is read from the plan itself so the caller cannot pick a
@@ -658,6 +685,9 @@ impl LicenseApplyResult {
         };
         if let Some(plan) = value.get_mut("plan").and_then(Value::as_object_mut) {
             plan.insert("before".to_owned(), projected);
+            if let Some(after) = plan.get_mut("after") {
+                mask_request(action, after);
+            }
         }
         Ok(value)
     }
@@ -697,6 +727,54 @@ mod tests {
             before,
         )
         .expect("prepared license write")
+    }
+
+    /// Views of a write return only the identifier fields of its request;
+    /// every other value is masked. The stored request stays exact.
+    #[test]
+    fn caller_views_mask_request_values() {
+        let request = json!({
+            "license_file": "FAKE-LICENSE",
+            "secondary_license_file": "FAKE-SECOND",
+            "ca_certificate": "FAKE-CA",
+            "local_certificate": "FAKE-CERT",
+            "local_certificate_key_file": "FAKE-KEY",
+            "pass_phrase": "FAKE-PHRASE",
+            "unlisted": {"nested": "FAKE-NESTED"},
+            "certificate_id": "cert-1",
+            "ca_profile_id": "profile-1",
+        });
+        let prepared = SdcPreparedLicenseWrite::new(
+            LicenseWriteOperation::InstallLocalCertificate,
+            "device-123".to_owned(),
+            request.clone(),
+            Value::Null,
+        )
+        .expect("prepared write");
+        let result = LicenseApplyResult {
+            operation_id: "op-1".to_owned(),
+            plan: prepared.plan(),
+            validation: LicenseValidationReport {
+                valid: true,
+                action: LicenseWriteOperation::InstallLocalCertificate,
+                target_unchanged: true,
+            },
+            outcome: CommitOutcome::Reconciled {
+                succeeded: true,
+                job_id: None,
+                details: None,
+            },
+        };
+
+        for view in [prepared.caller_view(), result.caller_view()] {
+            let rendered = view.expect("caller view").to_string();
+            assert!(!rendered.contains("FAKE-"), "{rendered}");
+            assert!(
+                rendered.contains("cert-1") && rendered.contains("profile-1"),
+                "{rendered}"
+            );
+        }
+        assert_eq!(prepared.request(), &request);
     }
 
     /// A certificate delete captures both certificate kinds, so both halves

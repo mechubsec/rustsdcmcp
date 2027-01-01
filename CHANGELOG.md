@@ -16,6 +16,9 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - Dependency: junos-catalog v3.2.2 -> v3.4.0. The template path check now accepts
   `set` lines that give a route-distinguisher value, a NAT match address or a
   static NAT prefix, which it could reject as unknown paths before.
+- License and certificate change-set views now mask the request fields of an
+  install. Only `certificate_id` and `ca_profile_id` are shown. The stored
+  request and its digest are unchanged.
 
 ## `v1.1.1` — 2026-12-26
 
