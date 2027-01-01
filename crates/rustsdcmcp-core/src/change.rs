@@ -578,6 +578,7 @@ pub struct ChangeManager {
     nat_signature: String,
     firewall_rule_signature: String,
     license_signature: String,
+    firewall_policy_signature: String,
     device_sync_signature: String,
 }
 
@@ -611,20 +612,20 @@ impl ChangeManager {
     ) -> Result<Self, SdcError> {
         let tenant = tenant.into();
         let endpoint = endpoint.into();
-        let policy_signature =
-            mutation_policy_signature(format!("sdc-policy-deploy-v1:{tenant}:{endpoint}"));
-        let object_signature =
-            mutation_policy_signature(format!("sdc-object-write-v1:{tenant}:{endpoint}"));
-        let ips_signature =
-            mutation_policy_signature(format!("sdc-ips-write-v1:{tenant}:{endpoint}"));
-        let nat_signature =
-            mutation_policy_signature(format!("sdc-nat-write-v1:{tenant}:{endpoint}"));
+        // The alias is a local name; the Organization ID is the tenant itself.
+        let binding = format!("{tenant}:{}:{endpoint}", client.tenant_id());
+        let policy_signature = mutation_policy_signature(format!("sdc-policy-deploy-v2:{binding}"));
+        let object_signature = mutation_policy_signature(format!("sdc-object-write-v2:{binding}"));
+        let ips_signature = mutation_policy_signature(format!("sdc-ips-write-v2:{binding}"));
+        let nat_signature = mutation_policy_signature(format!("sdc-nat-write-v2:{binding}"));
+        let firewall_policy_signature =
+            mutation_policy_signature(format!("sdc-firewall-policy-write-v2:{binding}"));
         let firewall_rule_signature =
-            mutation_policy_signature(format!("sdc-firewall-rule-write-v1:{tenant}:{endpoint}"));
+            mutation_policy_signature(format!("sdc-firewall-rule-write-v2:{binding}"));
         let license_signature =
-            mutation_policy_signature(format!("sdc-license-write-v1:{tenant}:{endpoint}"));
+            mutation_policy_signature(format!("sdc-license-write-v2:{binding}"));
         let device_sync_signature =
-            mutation_policy_signature(format!("sdc-device-sync-v1:{tenant}:{endpoint}"));
+            mutation_policy_signature(format!("sdc-device-sync-v2:{binding}"));
         let mut coordinator = ChangesetCoordinator::load_with_recovery_and_key(
             state_path,
             OperationLimits::default(),
@@ -648,6 +649,7 @@ impl ChangeManager {
             nat_signature,
             firewall_rule_signature,
             license_signature,
+            firewall_policy_signature,
             device_sync_signature,
         })
     }
@@ -752,6 +754,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<ObjectApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = SdcObjectTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -1109,6 +1112,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<IpsApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = SdcIpsTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -1262,7 +1266,7 @@ impl ChangeManager {
                 vec![prepared.clone()],
                 owner.clone(),
                 prepared.plan_digest().to_owned(),
-                "firewall-policy-write-v1".to_owned(),
+                self.firewall_policy_signature.clone(),
                 None,
             )
             .await
@@ -1291,6 +1295,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<crate::FirewallApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = crate::SdcFirewallTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -1367,7 +1372,7 @@ impl ChangeManager {
                 &self.tenant,
                 &owner,
                 &expected_plan_digest,
-                "firewall-policy-write-v1",
+                &self.firewall_policy_signature,
                 &transaction,
                 &staged,
                 attribution,
@@ -1499,6 +1504,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<crate::LicenseApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = crate::SdcLicenseTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -1672,6 +1678,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<crate::DeviceSyncApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = crate::SdcDeviceSyncTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -1988,6 +1995,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<crate::FirewallRuleApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = crate::SdcFirewallRuleTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -2213,6 +2221,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<crate::FirewallRuleLayoutApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = crate::SdcFirewallRuleLayoutTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -2462,6 +2471,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<NatApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let transaction = SdcNatTransaction::new(
             self.client.clone(),
             expected_plan_digest.clone(),
@@ -2655,6 +2665,34 @@ impl ChangeManager {
             .map_err(|error| SdcError::ChangeControl(error.to_string()))
     }
 
+    /// Refuse a stored change set prepared for a different tenant, tenant ID or
+    /// endpoint, before it is approved or an operation is recorded for it.
+    async fn require_current_binding(&self, change_set_id: &str) -> Result<(), SdcError> {
+        let stored = self
+            .coordinator
+            .change_set(change_set_id, &self.tenant)
+            .await
+            .map_err(|error| SdcError::ChangeControl(error.to_string()))?;
+        let current = [
+            &self.policy_signature,
+            &self.object_signature,
+            &self.ips_signature,
+            &self.nat_signature,
+            &self.firewall_rule_signature,
+            &self.license_signature,
+            &self.device_sync_signature,
+            &self.firewall_policy_signature,
+        ];
+        if current.contains(&&stored.policy_signature) {
+            return Ok(());
+        }
+        Err(SdcError::ChangeControl(
+            "change set was prepared for a different tenant configuration or an earlier \
+             version; cancel it and prepare again"
+                .to_owned(),
+        ))
+    }
+
     /// Record an independent human principal's approval of one exact plan digest.
     ///
     /// This server does not yet bind approvers to a verified IdP assertion
@@ -2668,6 +2706,7 @@ impl ChangeManager {
         expected_digest: String,
         approver_actor_type: mecmcp_audit::ActorType,
     ) -> Result<ChangeSetOutput, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         let approver = mecmcp_changeset::ApproverIdentity::TokenAsserted {
             principal: approver,
             actor_type: approver_actor_type,
@@ -2930,6 +2969,7 @@ impl ChangeManager {
         attribution: &Attribution,
         cancellation: &CancellationToken,
     ) -> Result<ApplyResult, SdcError> {
+        self.require_current_binding(&change_set_id).await?;
         // Refuse a pre-upgrade change set before the coordinator records an
         // operation for it: nothing was started, so nothing needs resolving.
         let stored = self
@@ -3731,6 +3771,119 @@ mod tests {
             .await
             .expect_err("a cancelled change set cannot be approved again");
         assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+        server.abort();
+    }
+
+    /// Same alias, endpoint and state file, but the configured Organization ID
+    /// decides which stored change sets are still usable.
+    #[tokio::test]
+    async fn a_change_set_stored_for_another_tenant_id_is_refused() {
+        let calls = seeded_calls();
+        let (base_url, server) = serve(deploy_app(calls.clone())).await;
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let directory = tempfile::tempdir().expect("tempdir");
+        let load = |file: &str, tenant_id: &str, lab_mode: bool| {
+            let client = SdcClient::from_test_parts(
+                base_url.as_str(),
+                "test-secret".to_owned(),
+                64 * 1024,
+                100,
+            )
+            .with_test_tenant_id(tenant_id);
+            ChangeManager::load(
+                client,
+                "tenant-a",
+                base_url.to_string(),
+                Some(&directory.path().join(file)),
+                Duration::from_secs(60),
+                lab_mode,
+                None,
+                None,
+            )
+            .expect("change manager")
+        };
+        let cancellation = CancellationToken::new();
+
+        // One pending change set per owner, so each state gets its own file.
+        let planned = prepare_one(&load("planned.json", "org-a", false), &cancellation).await;
+        let approved = prepare_one(&load("approved.json", "org-a", true), &cancellation).await;
+
+        let manager = load("planned.json", "org-b", false);
+        let planned_id = planned.change_set.change_set_id;
+        let refused = manager
+            .approve(
+                planned_id.clone(),
+                "bob".to_owned(),
+                planned.change_set.digest,
+                mecmcp_audit::ActorType::Human,
+            )
+            .await
+            .expect_err("approval for another tenant id");
+        assert!(refused.to_string().contains("prepare again"), "{refused}");
+        // The owner can still withdraw it, which frees them to prepare again.
+        manager
+            .cancel(planned_id, "alice".to_owned())
+            .await
+            .expect("cancel a stale change set");
+        prepare_one(&manager, &cancellation).await;
+
+        let manager = load("approved.json", "org-b", true);
+        let approved_id = approved.change_set.change_set_id.clone();
+        let refused = apply_prepared(&manager, approved, &cancellation)
+            .await
+            .expect_err("apply for another tenant id");
+        assert!(refused.to_string().contains("prepare again"), "{refused}");
+        assert_eq!(calls.deploys.load(Ordering::SeqCst), 0);
+
+        // The refusal recorded no operation: once withdrawn, new work applies.
+        manager
+            .cancel(approved_id, "alice".to_owned())
+            .await
+            .expect("cancel a stale approved change set");
+        let fresh = prepare_one(&manager, &cancellation).await;
+        apply_prepared(&manager, fresh, &cancellation)
+            .await
+            .expect("a change set prepared for this tenant id applies");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_firewall_policy_write_is_bound_to_the_tenant_and_still_applies() {
+        let (base_url, server, seen) =
+            rule_server(Arc::new(std::sync::Mutex::new(Value::Null))).await;
+        let (manager, _client) = rule_manager(&base_url);
+        let cancellation = CancellationToken::new();
+        let prepared = manager
+            .prepare_firewall_write(
+                "alice".to_owned(),
+                crate::FirewallWriteOperation::CreatePolicy,
+                None,
+                json!({"name": "policy-a", "order": 1}),
+                &cancellation,
+            )
+            .await
+            .expect("prepare");
+        assert_eq!(
+            manager
+                .coordinator
+                .change_set(&prepared.change_set.change_set_id, "tenant-a")
+                .await
+                .expect("stored")
+                .policy_signature,
+            manager.firewall_policy_signature
+        );
+        manager
+            .apply_firewall_write(
+                prepared.change_set.change_set_id,
+                "alice".to_owned(),
+                prepared.change_set.digest,
+                prepared.prepared_change.plan_digest().to_owned(),
+                &Attribution::stdio(),
+                &cancellation,
+            )
+            .await
+            .expect("apply");
+        assert_eq!(writes(&seen).len(), 1);
         server.abort();
     }
 
