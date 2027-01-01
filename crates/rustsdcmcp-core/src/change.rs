@@ -4459,6 +4459,21 @@ mod tests {
     }
 
     #[test]
+    fn a_prepared_object_write_rejects_an_oversized_body() {
+        let result = SdcPreparedObjectWrite::new(
+            ObjectWriteAction::Create,
+            WritableResource::Addresses,
+            None,
+            json!({"name": "x".repeat(1 << 20)}),
+            Value::Null,
+        );
+        assert!(
+            matches!(result, Err(SdcError::InvalidInput(_))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
     fn a_prepared_object_write_rejects_a_body_the_client_would_refuse() {
         // An empty object is refused by create_resource/update_resource. If the
         // envelope accepted it, a plan could be independently approved and only

@@ -271,10 +271,9 @@ impl SdcPreparedFirewallRuleWrite {
                 self.action.as_str()
             )));
         }
-        if crate::redact::contains_redaction_marker(&self.request) {
-            return Err(SdcError::InvalidInput(
-                "write body contains a redaction marker; re-read the field value out-of-band",
-            ));
+        // The client's own body rules, applied before anyone approves the plan.
+        if !self.request.is_null() {
+            crate::client::validate_object_body(&self.request)?;
         }
         if canonical_digest(&self.plan())
             .map_err(|error| SdcError::PreparedChange(error.to_string()))?
@@ -787,5 +786,24 @@ mod tests {
         )
         .expect_err("a redaction marker must be refused");
         assert!(matches!(error, SdcError::InvalidInput(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_body_the_client_would_not_send_is_refused_at_prepare() {
+        let result = SdcPreparedFirewallRuleWrite::new(
+            FirewallRuleWriteOperation::Create,
+            FirewallRuleLocation {
+                policy_uuid: "p".to_owned(),
+                scope: FirewallRuleScope::Zone,
+                group_uuid: None,
+                rule_uuid: None,
+            },
+            json!({"name": "x".repeat(1 << 20)}),
+            Value::Null,
+        );
+        assert!(
+            matches!(result, Err(SdcError::InvalidInput(_))),
+            "{result:?}"
+        );
     }
 }

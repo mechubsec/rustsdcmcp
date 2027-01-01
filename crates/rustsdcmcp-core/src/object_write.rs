@@ -181,6 +181,10 @@ impl SdcPreparedObjectWrite {
                 self.action.as_str()
             )));
         }
+        // The client's own body rules, applied before anyone approves the plan.
+        if !self.request.is_null() {
+            crate::client::validate_object_body(&self.request)?;
+        }
         if let Some(uuid) = self.uuid.as_deref()
             && (uuid.is_empty()
                 || uuid.len() > 256

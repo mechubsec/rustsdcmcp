@@ -1490,7 +1490,8 @@ pub struct PrepareNatArgs {
     /// Target rule ID. Required for UpdateRule and DeleteRule.
     #[serde(default)]
     pub rule_id: Option<String>,
-    /// Target rule group ID. Required for UpdateRuleGroup.
+    /// Target rule group ID. Required for UpdateRuleGroup and refused for
+    /// every other action.
     #[serde(default)]
     pub group_id: Option<String>,
     /// Object definition. Required for create and update, absent for delete.
