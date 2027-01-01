@@ -29,6 +29,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- The streamable-HTTP listener no longer limits the whole server to 4
+  concurrent tool calls. The shared per-target limit keys on `tenant`, and
+  there is only one; the per-token (16) and global (64) limits still apply.
+
 - A firewall rule, NAT rule or NAT rule-group create with a `position` now
   records the rule ordering at prepare, shows it in the plan, and is refused at
   apply if the ordering changed. One prepared earlier without that record must
