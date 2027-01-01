@@ -12,6 +12,17 @@ use mecmcp_transport::{
 use std::{net::SocketAddr, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
+/// Shared transport limits with SDC's overrides; CLI flags layer on top.
+pub fn sdc_limits() -> LimitsConfig {
+    LimitsConfig {
+        // The per-target limit keys on `tenant` and this server has one, so it
+        // would cap every caller together. The global and per-token limits and
+        // the SDC client's `max_concurrency` still apply.
+        max_inflight_requests_per_device: 0,
+        ..LimitsConfig::default()
+    }
+}
+
 /// Build the complete shared HTTP router with SDC-owned identity and scope fields.
 #[allow(clippy::too_many_arguments)]
 pub fn build_http_router(

@@ -1097,7 +1097,7 @@ async fn main() -> Result<()> {
                     max_request_burst_per_ip,
                     max_requests_per_second_per_token,
                     max_request_burst_per_token,
-                    ..mecmcp_transport::LimitsConfig::default()
+                    ..rustsdcmcp::sdc_limits()
                 };
                 limits
                     .validate()
