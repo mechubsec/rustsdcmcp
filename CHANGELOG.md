@@ -20,6 +20,13 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 - License and certificate installs and certificate deletes now read each
   endpoint's own job ID and `SUCCESS` / `FAILURE` / `INPROGRESS` status. Since
   `v1.1.0` they ended indeterminate.
+- Approval views (`prepare_*` results, `get_sdc_change_set_details` and
+  `get_sdc_preview_device_result`) now show object names, including XML
+  `<name>` elements in a preview, even when a name contains a word such as
+  `session` or `token`. Secret values stay masked.
+- `deployed_config`, `validated_config` and `template` fields now use the same
+  Junos-aware redactor as `config_diff`, so they are no longer cut off at the
+  first matching keyword.
 
 ### Changed
 

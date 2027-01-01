@@ -31,8 +31,8 @@
 //!   reviewing a write, MEC-973 F1).
 //!
 //! A third thing is handled outside the generic scan entirely, not through
-//! the `Profile`: `config_diff` (the rendered firewall-policy preview/deploy
-//! body) is pulled out of the tree, redacted by [`redact_config_diff`], and
+//! the `Profile`: `config_diff` and the other rendered configuration bodies
+//! (`deployed_config`, `validated_config`, `template`) are pulled out of the tree, redacted by [`redact_config_diff`], and
 //! spliced back in — see that function's doc comment for why the generic
 //! scan must never see its raw *or* its redacted form.
 //!
@@ -43,7 +43,10 @@
 //! field-level exemption is IPS: detection patterns in IPS write results
 //! ([`redact_secrets_keeping_ips_patterns`]) and signature names in IPS reads
 //! and write results ([`redact_secrets_keeping_ips_signature_names`]) are
-//! identifiers the generic scan mistakes for `key: value` secrets. Write tools (`prepare_*`/`apply_*`/
+//! identifiers the generic scan mistakes for `key: value` secrets. Approval
+//! views (`prepare_*`, `get_sdc_change_set_details`,
+//! `get_sdc_preview_device_result`) also show object names
+//! ([`redact_secrets_keeping_object_names`]). Write tools (`prepare_*`/`apply_*`/
 //! `approve_*`/`discard_*`) go through `finish_redacted` too: `prepare_*`
 //! results echo the raw upstream before-state in `prepared_change`, and
 //! `apply_*` results return a `plan: {before, after}`, so they carry the same
@@ -119,15 +122,147 @@ fn normalize_key(key: &str) -> String {
 /// `null` stays `null`: it carries no secret, and rewriting it would claim
 /// one existed.
 ///
-/// `config_diff` fields are pulled out before the generic scan runs and
-/// spliced back in afterward, redacted by `redact_config_diff` instead —
+/// [`RENDERED_CONFIG_KEYS`] fields are pulled out before the generic scan runs
+/// and spliced back in afterward, redacted by `redact_config_diff` instead —
 /// see that function's doc comment for why.
 #[must_use]
 pub fn redact_secrets(mut value: Value) -> Value {
-    let diffs = take_config_diffs(&mut value);
+    let mut configs = Vec::new();
+    walk_objects(&mut value, &mut String::new(), &mut |map, pointer| {
+        take_string_fields(map, pointer, RENDERED_CONFIG_KEYS, &mut configs);
+    });
     mecmcp_redact::redact_json_value_with_profile(&mut value, &PROFILE);
-    restore_config_diffs(&mut value, diffs);
+    for (_, _, raw) in &mut configs {
+        *raw = redact_config_diff(raw);
+    }
+    restore_kept(value, configs)
+}
+
+/// Fields holding a rendered configuration body (policy preview, deploy and
+/// template results).
+const RENDERED_CONFIG_KEYS: &[&str] = &[
+    "config_diff",
+    "deployed_config",
+    "validated_config",
+    "template",
+];
+
+/// Fields that name an object rather than hold a value.
+const OBJECT_NAME_KEYS: &[&str] = &[
+    "name",
+    "device_name",
+    "policy_name",
+    "rule_name",
+    "profile_name",
+];
+
+/// Wraps the placeholder for a lifted name. Private Use Area, so real input
+/// never carries it; not the marker [`mask_session_tokens`] uses.
+const NAME_MARKER: char = '\u{E001}';
+
+/// [`redact_secrets`] for approval views: object names, in
+/// [`OBJECT_NAME_KEYS`] fields and XML `<name>` elements, are shown verbatim
+/// so an approver can tell which objects a change touches.
+///
+/// Each name is swapped for an inert placeholder before the normal scan and
+/// swapped back afterwards. A name the scan withholds because of where it sits
+/// (under a `community` key or element, say) takes its placeholder with it and
+/// stays withheld. A name shaped like a secret value is never lifted.
+#[must_use]
+pub fn redact_secrets_keeping_object_names(mut value: Value) -> Value {
+    if value.to_string().contains(NAME_MARKER) {
+        return redact_secrets(value);
+    }
+    let mut names = Vec::new();
+    walk_objects(&mut value, &mut String::new(), &mut |map, _| {
+        for (key, field) in map.iter_mut() {
+            let Value::String(text) = field else {
+                continue;
+            };
+            if OBJECT_NAME_KEYS.contains(&key.as_str()) {
+                if is_showable_name(text) {
+                    *text = lift_name(text, &mut names);
+                }
+            } else if RENDERED_CONFIG_KEYS.contains(&key.as_str()) && looks_like_xml_shaped(text) {
+                *text = lift_xml_names(text, &mut names);
+            }
+        }
+    });
+    let mut value = redact_secrets(value);
+    restore_names(&mut value, &names);
     value
+}
+
+/// A `key=value` or `key: value` string is not a plain name, whatever field
+/// it sits in.
+fn is_showable_name(name: &str) -> bool {
+    !name.contains('=')
+        && !name.contains(": ")
+        && !mecmcp_redact::shape::looks_like_secret_value(name)
+        && !mecmcp_redact::shape::looks_like_embedded_blob(name)
+}
+
+fn name_placeholder(index: usize) -> String {
+    format!("{NAME_MARKER}{index}{NAME_MARKER}")
+}
+
+fn lift_name(name: &str, names: &mut Vec<String>) -> String {
+    names.push(name.to_owned());
+    name_placeholder(names.len() - 1)
+}
+
+/// Lift the text of every text-only `<name>` element.
+fn lift_xml_names(xml: &str, names: &mut Vec<String>) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<name") {
+        let tag = &rest[start + "<name".len()..];
+        let text_start = tag
+            .starts_with(|c: char| c == '>' || c.is_ascii_whitespace())
+            .then(|| tag.find('>'))
+            .flatten()
+            .filter(|&end| !tag[..end].ends_with('/'))
+            .map(|end| start + "<name".len() + end + 1);
+        let Some(text_start) = text_start else {
+            out.push_str(&rest[..start + "<name".len()]);
+            rest = tag;
+            continue;
+        };
+        out.push_str(&rest[..text_start]);
+        rest = &rest[text_start..];
+        if let Some(end) = rest.find('<')
+            && rest[end..].starts_with("</name>")
+            && is_showable_name(&rest[..end])
+        {
+            out.push_str(&lift_name(&rest[..end], names));
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn restore_names(value: &mut Value, names: &[String]) {
+    match value {
+        Value::String(text) if text.contains(NAME_MARKER) => {
+            // One pass over the marker-delimited pieces: odd pieces are indexes.
+            *text = text
+                .split(NAME_MARKER)
+                .enumerate()
+                .map(|(piece_index, piece)| match piece_index % 2 {
+                    0 => piece,
+                    _ => piece
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|index| names.get(index))
+                        .map_or(REDACTED, String::as_str),
+                })
+                .collect();
+        }
+        Value::Object(map) => map.values_mut().for_each(|v| restore_names(v, names)),
+        Value::Array(items) => items.iter_mut().for_each(|v| restore_names(v, names)),
+        _ => {}
+    }
 }
 
 /// Redact one `config_diff` body (the rendered firewall-policy preview or
@@ -480,72 +615,6 @@ fn looks_like_xml_shaped(input: &str) -> bool {
         && matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || matches!(c, '_' | ':' | '?' | '!'))
 }
 
-/// Remove every `config_diff` string field from `value`, at any depth
-/// (`device_results[*].config_diff` for the batch preview shape,
-/// `config_diff` at the top level for the single-device shape), returning
-/// each one's raw content keyed by the JSON Pointer to its *parent* object.
-///
-/// Removing rather than leaving the raw text in place is what keeps the
-/// generic denylist-and-shape scan in [`redact_secrets`] from ever seeing
-/// it: that scan's line-oriented `redact_text` pass is exactly the one
-/// [`redact_config_diff`] exists to route around, and it would otherwise
-/// corrupt the body before this function's own, more precise pass ever ran.
-fn take_config_diffs(value: &mut Value) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    take_config_diffs_inner(value, &mut String::new(), &mut out);
-    out
-}
-
-fn take_config_diffs_inner(
-    value: &mut Value,
-    pointer: &mut String,
-    out: &mut Vec<(String, String)>,
-) {
-    match value {
-        Value::Object(map) => {
-            if matches!(map.get("config_diff"), Some(Value::String(_)))
-                && let Some(Value::String(raw)) = map.remove("config_diff")
-            {
-                out.push((pointer.clone(), raw));
-            }
-            for (key, child) in map.iter_mut() {
-                let mark = pointer.len();
-                pointer.push('/');
-                pointer.push_str(&key.replace('~', "~0").replace('/', "~1"));
-                take_config_diffs_inner(child, pointer, out);
-                pointer.truncate(mark);
-            }
-        }
-        Value::Array(items) => {
-            for (index, item) in items.iter_mut().enumerate() {
-                let mark = pointer.len();
-                pointer.push('/');
-                pointer.push_str(&index.to_string());
-                take_config_diffs_inner(item, pointer, out);
-                pointer.truncate(mark);
-            }
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
-    }
-}
-
-/// Redact each `(parent pointer, raw config_diff)` pair [`take_config_diffs`]
-/// removed, via [`redact_config_diff`], and reinsert it into `value` at its
-/// original location. A pointer that no longer resolves to an object (should
-/// never happen — nothing between removal and this call can reshape `value`)
-/// is skipped rather than panicking: losing one diff is safer than a panic
-/// on tool-output redaction, which every read tool depends on.
-fn restore_config_diffs(value: &mut Value, diffs: Vec<(String, String)>) {
-    for (pointer, raw) in diffs {
-        if let Some(Value::Object(map)) = value.pointer_mut(&pointer) {
-            map.insert(
-                "config_diff".to_owned(),
-                Value::String(redact_config_diff(&raw)),
-            );
-        }
-    }
-}
-
 /// IPS signature fields that hold detection patterns, not secrets.
 ///
 /// `pattern_sets[].expression` and `pattern_sets[].pattern_members[].pattern`
@@ -576,7 +645,7 @@ pub fn redact_secrets_keeping_ips_patterns(mut value: Value) -> Value {
     take_ips_patterns(&mut value, &mut String::new(), &mut kept);
     take_signature_references(&mut value, &mut String::new(), &mut kept);
     take_written_signature_names(&mut value, &mut String::new(), &mut kept);
-    restore_kept(redact_secrets(value), kept)
+    restore_kept(redact_secrets_keeping_object_names(value), kept)
 }
 
 /// [`redact_secrets`], except IPS signature names are returned verbatim.
