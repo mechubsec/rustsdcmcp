@@ -216,8 +216,8 @@ closed rather than truncating.
 
 ## Live verification
 
-`lab-vsrx` (VMID 907, pve-a, tagged `ci`) is the SDC test device. Deploy 606
-first, then 951.
+`lab-vsrx` (VMID <ci-vm>, pve-a, tagged `ci`) is the SDC test device. Deploy <test-ct>
+first, then <prod-ct>.
 
 The tenant has no security-profile objects, so a live read of
 `rule_options` and `variable_zones` proves **authentication, dispatch, and

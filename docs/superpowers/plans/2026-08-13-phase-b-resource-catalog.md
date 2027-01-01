@@ -954,6 +954,6 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 ## After the plan
 
-Live verification is **not** a task in this plan — it needs a deployed build and the repo's release path, not a code change. Once the branch merges, the sequence is the standing one: build via CI artifact (never a local build — glibc), deploy to 606, smoke `rule_options` and `variable_zones`, then 951.
+Live verification is **not** a task in this plan — it needs a deployed build and the repo's release path, not a code change. Once the branch merges, the sequence is the standing one: build via CI artifact (never a local build — glibc), deploy to <test-ct>, smoke `rule_options` and `variable_zones`, then <prod-ct>.
 
 The expected live result is an empty collection with a 200. That confirms auth, tenant scoping, and path dispatch. It does not confirm payload shape, and the changelog already says so.

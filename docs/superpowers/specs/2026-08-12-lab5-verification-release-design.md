@@ -1,4 +1,4 @@
-# Live verification, lab mode, container 612, and the `v0.1.0-lab.5` release
+# Live verification, lab mode, container <client-ct>, and the `v0.1.0-lab.5` release
 
 Date: 2026-08-12
 
@@ -134,9 +134,9 @@ mecmcp#267 and does not block adoption.
 | Day shape | Verify-heavy, ship `v0.1.0-lab.5` | The live answers unblock three issues; the epics cannot land today regardless |
 | Devices onboarded | Fix `lab-vsrx` only | One healthy `MANAGED` device answers all three questions; no bootstrap work |
 | Release claims | State the upstream blocker cleared, name what actually remains | The docs currently assert a blocker that does not exist |
-| Container 612 | New, protected, TLS on LAN | 606 is loopback-only and therefore unusable as a client endpoint |
-| 612 address | `203.0.113.13`, `rustsdcmcp-612.example.net` | `.212` is taken by 610; leaves `rustsdcmcp.example.net` pointing at 606 so existing docs stay true |
-| 612 credential | Separate SDC API key | Independent audit attribution and revocation |
+| Container <client-ct> | New, protected, TLS on LAN | <test-ct> is loopback-only and therefore unusable as a client endpoint |
+| <client-ct> address | `203.0.113.13`, `rustsdcmcp-<client-ct>.example.net` | `.212` is taken by <other-ct-3>; leaves `rustsdcmcp.example.net` pointing at <test-ct> so existing docs stay true |
+| <client-ct> credential | Separate SDC API key | Independent audit attribution and revocation |
 | Lab mode | Ship it as the standard `--lab-mode` flag, adopting the full CLI standard | User decision, reaffirmed after the concern was raised. The sanctioned pattern needs no upstream change |
 
 ### On lab mode specifically
@@ -149,7 +149,7 @@ proceeds.
 
 Two findings make it more defensible than it first appeared. The waiver is
 tamper-evident rather than a silent bypass, and it is per-deployment opt-in — it
-can be enabled on 612 without affecting 606 or any future deployment.
+can be enabled on <client-ct> without affecting <test-ct> or any future deployment.
 
 It ships as the standard `--lab-mode` flag, defaulting to off, as part of
 adopting the whole CLI standard (rustsdcmcp#54). The 0.3.7 plan's instruction
@@ -169,7 +169,7 @@ gates Phase 2. Phase 3 is independent of all of them. Phase 5 is last.
 
 ### Phase 0 — Restore `lab-vsrx`
 
-Snapshot VM 114 first. One Junos commit, using `commit confirmed` so a mistake
+Snapshot VM <old-ci-vm> first. One Junos commit, using `commit confirmed` so a mistake
 self-reverts:
 
 ```
@@ -240,7 +240,7 @@ Independent; can run at any point.
 - Rewrite `README.md`'s "Relationship to `mecmcp`": six crates, `v0.8.0`,
   blocker cleared in #36 / `369f9bb`, with the gates that actually remain named.
 - Fix roadmap item 2, which restates the cleared blocker.
-- Repair the dead ledger links in `docs/lab-deployment-606.md:17,72` and
+- Repair the dead ledger links in `docs/lab-deployment.md:17,72` and
   `docs/operations.md:25`.
 - Rewrite the CHANGELOG header; add the missing `lab.3` and `lab.4` sections and
   log #35–#53.
@@ -248,7 +248,7 @@ Independent; can run at any point.
   `issue-30-nat-pools` (superseded by their `-v2` branches, PRs #46 and #43
   closed).
 
-### Phase 4 — Lab mode and container 612
+### Phase 4 — Lab mode and container <client-ct>
 
 **Lab mode, via the CLI standard (rustsdcmcp#54).** Own PR, own review.
 
@@ -276,28 +276,28 @@ Existing lab containers already carry `changeset_state_file` and
 move a durable state file or change an approval lifetime — the precedence rule
 handles this only if step 3 is implemented correctly.
 
-**Container 612.** Mirrors 606's hardened unit, with the exposure differences
+**Container <client-ct>.** Mirrors <test-ct>'s hardened unit, with the exposure differences
 that make it usable as a client endpoint.
 
 | Property | Value |
 |---|---|
-| VMID / host | 612 on pve-a |
-| Hostname | `rustsdcmcp-612` |
+| VMID / host | <client-ct> on pve-a |
+| Hostname | `rustsdcmcp-<client-ct>` |
 | Template | `debian-13-standard_13.1-2_amd64` |
 | Resources | 1 core, 512 MB RAM, 512 MB swap, 4 GB rootfs, unprivileged, `nesting=1` |
 | Address | `203.0.113.13/24`, gw `203.0.113.1`, `searchdomain example.net` |
-| DNS | new record `rustsdcmcp-612.example.net` |
+| DNS | new record `rustsdcmcp-<client-ct>.example.net` |
 | Listener | streamable-HTTP over **TLS**, bound to its own address |
 | Auth | bearer token; `--allowed-host` set to the dialled name |
 | Credential | its own SDC API key, minted in the portal |
 | Lab mode | `--lab-mode` in the unit's `ExecStart` |
 | Tag | `protected` — **applied only after validation** |
 
-Two departures from 606 are deliberate and worth stating. 606 binds
-`127.0.0.1:30032`, which is why it cannot serve a client; 612 binds its LAN
-address. And 606's unit sets `IPAddressAllow=localhost`, which would drop LAN
-traffic, so 612 needs a systemd drop-in widening it — the same override pattern
-609 uses.
+Two departures from <test-ct> are deliberate and worth stating. <test-ct> binds
+`127.0.0.1:30032`, which is why it cannot serve a client; <client-ct> binds its LAN
+address. And <test-ct>'s unit sets `IPAddressAllow=localhost`, which would drop LAN
+traffic, so <client-ct> needs a systemd drop-in widening it — the same override pattern
+<other-ct-2> uses.
 
 The container is built **untagged**, validated end to end, and tagged
 `protected` only once confirmed working. Tagging first would invoke the
@@ -309,7 +309,7 @@ build links against the wrong glibc.
 
 ### Phase 5 — Release
 
-Tag `v0.1.0-lab.5`. Deploy to 606 and 612 from the CI artifact. Then the
+Tag `v0.1.0-lab.5`. Deploy to <test-ct> and <client-ct> from the CI artifact. Then the
 follow-up documentation commit repointing `README.md`'s install block at the new
 tag and its digest — the ordering wrinkle that appears in this repository's
 history as a separate "point the release documentation at…" pull request each
@@ -319,12 +319,12 @@ time, and which #15 partially addressed by generating the package README.
 
 | Risk | Mitigation |
 |---|---|
-| Junos commit breaks `lab-vsrx` | Snapshot VM 114; `commit confirmed`; `.162` untouched |
+| Junos commit breaks `lab-vsrx` | Snapshot VM <old-ci-vm>; `commit confirmed`; `.162` untouched |
 | `BulkSyncDevices` overwrites the device | Snapshot; single-device scope; config diff before and after. If it pushes, stop and leave #21 open with the direction documented — that is still a win |
 | Protected guests | Production guests are never touched |
-| 612 tagged protected before it works | Tag last, after validation |
+| <client-ct> tagged protected before it works | Tag last, after validation |
 | Lab mode weakens change control | Per-deployment opt-in, default off, tamper-evident waiver digest, startup warning, documented in README, own PR |
-| CLI adoption silently moves 606's durable state or approval TTL | Precedence implemented with `was_supplied`, not a default comparison; tests cover the existing-config case; verify 606 after upgrade |
+| CLI adoption silently moves <test-ct>'s durable state or approval TTL | Precedence implemented with `was_supplied`, not a default comparison; tests cover the existing-config case; verify <test-ct> after upgrade |
 | Projection hides fields callers rely on | Scoped to certificate and licence readers only; documented |
 
 ## Out of scope

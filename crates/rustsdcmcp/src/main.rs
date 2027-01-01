@@ -1408,14 +1408,14 @@ mod tests {
             "--port",
             "30032",
             "--allowed-host",
-            "rustsdcmcp-612.example.net:30032",
+            "rustsdcmcp.example.net:30032",
             "--lab-mode",
         ]);
         assert_eq!(parsed.cli.shared.host, "0.0.0.0");
         assert_eq!(parsed.cli.shared.port, 30032);
         assert_eq!(
             parsed.cli.shared.allowed_host,
-            vec!["rustsdcmcp-612.example.net:30032".to_owned()]
+            vec!["rustsdcmcp.example.net:30032".to_owned()]
         );
         assert!(parsed.cli.lab_mode);
     }
