@@ -11,6 +11,12 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Changed
+
+- Dependency: junos-catalog v3.2.2 -> v3.4.0. The template path check now accepts
+  `set` lines that give a route-distinguisher value, a NAT match address or a
+  static NAT prefix, which it could reject as unknown paths before.
+
 ## `v1.1.1` — 2026-12-26
 
 The tool surface is unchanged at 81. This is a security release.
