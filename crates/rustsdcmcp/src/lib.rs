@@ -7,7 +7,7 @@ mod http_transport;
 mod server;
 mod signals;
 
-pub use http_transport::{build_http_router, serve_http};
+pub use http_transport::{build_http_router, sdc_limits, serve_http};
 pub use server::{
     DeviceGroupListArgs, KNOWN_TOOLS, SCOPED_READ_TOOLS, SdcHandler, WILDCARD_EXCLUDED_TOOLS,
     WRITE_TOOLS,

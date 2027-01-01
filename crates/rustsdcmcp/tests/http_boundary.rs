@@ -540,3 +540,121 @@ async fn allow_insecure_bind_is_wired() {
 
     shutdown.cancel();
 }
+
+/// The shared per-target limit keys on `tenant`, which every SDC call names, so
+/// it would cap the whole server. Slow calls must not shed unrelated ones.
+#[tokio::test]
+async fn slow_tenant_calls_do_not_shed_further_calls() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    // A backend that accepts connections and never answers.
+    let backend = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind backend");
+    let backend_url = format!("http://{}/", backend.local_addr().expect("address"));
+    let _backend = tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = backend.accept().await {
+            held.push(socket);
+        }
+    });
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let token_path = dir.path().join("tokens.json");
+    let known_devices = ["test".to_owned()];
+    let known = KnownNames {
+        devices: Some(&known_devices),
+        tools: KNOWN_TOOLS,
+    };
+    let secret = TokenStoreFile::<NoGrant>::add(
+        &token_path,
+        "test",
+        ScopeSet::Wildcard,
+        ScopeSet::Wildcard,
+        &known,
+    )
+    .expect("token add")
+    .expose_secret()
+    .to_owned();
+    let store = Arc::new(TokenStoreFile::<NoGrant>::load(&token_path).expect("load token store"));
+
+    let client = SdcClient::from_test_parts(&backend_url, "test".to_owned(), 65_536, 100);
+    let changes = Arc::new(
+        ChangeManager::load(
+            client.clone(),
+            "test",
+            "https://api.sdcloud.juniperclouds.net/",
+            None,
+            Duration::from_secs(60),
+            false,
+            None,
+            None,
+        )
+        .expect("changes"),
+    );
+    let handler = rustsdcmcp::SdcHandler::new(Arc::<str>::from("test"), client, changes);
+    let shutdown = CancellationToken::new();
+    let plan = build_http_router(
+        handler,
+        Some(store),
+        Vec::new(),
+        Vec::new(),
+        rustsdcmcp::sdc_limits(),
+        false,
+        false,
+        shutdown.clone(),
+    )
+    .expect("build_http_router");
+    let port = TEST_PORT_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let url = format!("http://127.0.0.1:{port}/mcp");
+    let address = format!("127.0.0.1:{port}").parse().expect("address");
+    let _serving = tokio::spawn(serve_router(plan, address, None, Duration::from_millis(50)));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let http = reqwest::Client::new();
+    let post = |session: Option<&str>, body: serde_json::Value| {
+        let request = http
+            .post(&url)
+            .header(header::HOST, "localhost")
+            .header(header::AUTHORIZATION, format!("Bearer {secret}"))
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .json(&body);
+        match session {
+            Some(id) => request.header("mcp-session-id", id),
+            None => request,
+        }
+        .send()
+    };
+    let initialized = post(
+        None,
+        serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"}}}),
+    )
+    .await
+    .expect("initialize");
+    let session = initialized.headers()["mcp-session-id"]
+        .to_str()
+        .expect("session id")
+        .to_owned();
+    post(
+        Some(&session),
+        serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    )
+    .await
+    .expect("initialized");
+
+    // Held unread, so each call stays in flight while the next one arrives.
+    let mut in_flight = Vec::new();
+    for id in 1..=8 {
+        let response = post(
+            Some(&session),
+            serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+                "name": "list_sdc_devices", "arguments": {"tenant": "test", "size": 10}}}),
+        )
+        .await
+        .expect("call");
+        assert_eq!(response.status(), StatusCode::OK, "call {id} was shed");
+        in_flight.push(response);
+    }
+    shutdown.cancel();
+}
