@@ -647,7 +647,7 @@ impl SdcClient {
         device_uuid: &str,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.get(&["api", "v1", "devices", device_uuid], &[], cancellation)
             .await
     }
@@ -663,7 +663,7 @@ impl SdcClient {
         device_uuid: &str,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.get(
             &["api", "v1", "devices", device_uuid, "config", "versions"],
             &[],
@@ -686,7 +686,7 @@ impl SdcClient {
         page: ListRequest,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         let Some(interface_name) = interface_name else {
             return self
                 .list(
@@ -733,7 +733,7 @@ impl SdcClient {
         device_uuid: &str,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.get(
             &[
                 "api",
@@ -809,7 +809,7 @@ impl SdcClient {
         device_id: &str,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_id", device_id)?;
+        validate_device_id("device_id", device_id)?;
         self.get(
             &["api", "v1", "devices", device_id, "rma", "state"],
             &[],
@@ -1688,7 +1688,7 @@ impl SdcClient {
         page: ListRequest,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.list(
             &["api", "v1", "devices", device_uuid, "ca_certificates"],
             page,
@@ -1704,7 +1704,7 @@ impl SdcClient {
         page: ListRequest,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.list(
             &["api", "v1", "devices", device_uuid, "local_certificates"],
             page,
@@ -1720,7 +1720,7 @@ impl SdcClient {
         page: ListRequest,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         self.list(
             &["api", "v1", "devices", device_uuid, "licenses"],
             page,
@@ -1736,7 +1736,7 @@ impl SdcClient {
         license_uuid: &str,
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         validate_atom("license_uuid", license_uuid)?;
         self.get(
             &[
@@ -1906,7 +1906,7 @@ impl SdcClient {
         body: &Value,
         cancellation: &CancellationToken,
     ) -> Result<(String, DeploymentStatus), SdcError> {
-        validate_atom("device_uuid", device_uuid)?;
+        validate_device_id("device_uuid", device_uuid)?;
         validate_object_body(body)?;
         // Installs are multipart uploads in the spec; a delete is JSON.
         let reply = match kind {
@@ -2363,7 +2363,7 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
         validate_atom("preview_id", preview_id)?;
-        validate_atom("device_id", device_id)?;
+        validate_device_id("device_id", device_id)?;
         self.get(
             &[
                 "api", "v1", "policies", "preview", preview_id, "devices", device_id,
@@ -2382,7 +2382,7 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
         validate_atom("deploy_id", deploy_id)?;
-        validate_atom("device_id", device_id)?;
+        validate_device_id("device_id", device_id)?;
         self.get(
             &[
                 "api",
@@ -2941,6 +2941,15 @@ fn validate_policy_operations(policies: &[PolicyOperation]) -> Result<(), SdcErr
     Ok(())
 }
 
+/// Validate a device identifier used as a path segment. The API types these as
+/// UUIDs, and any other string could name a sibling route such as
+/// `/api/v1/devices/local_certificates`.
+pub(crate) fn validate_device_id(field: &'static str, value: &str) -> Result<(), SdcError> {
+    uuid::Uuid::try_parse(value)
+        .map(drop)
+        .map_err(|_| SdcError::InvalidIdentifier { field })
+}
+
 /// Hard cap on one object-write request body.
 const MAX_WRITE_BODY_BYTES: usize = 1024 * 1024;
 
@@ -3395,12 +3404,12 @@ mod tests {
         // were split across segments or leaked into the query string.
         let app = Router::new()
             .route(
-                "/api/v1/devices/{device_uuid}",
+                "/api/v1/nat_pools/{pool_id}",
                 get(
-                    |axum::extract::Path(device_uuid): axum::extract::Path<String>,
+                    |axum::extract::Path(pool_id): axum::extract::Path<String>,
                      Query(query): Query<HashMap<String, String>>| async move {
                         Json(serde_json::json!({
-                            "device_uuid": device_uuid,
+                            "pool_id": pool_id,
                             "query_keys": query.into_keys().collect::<Vec<_>>(),
                         }))
                     },
@@ -3412,11 +3421,11 @@ mod tests {
             });
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
-            .get_device("a/b?admin=true#frag", &CancellationToken::new())
+            .get_nat_pool("a/b?admin=true#frag", &CancellationToken::new())
             .await
             .expect("encoded path succeeds");
         assert_eq!(
-            result["device_uuid"], "a/b?admin=true#frag",
+            result["pool_id"], "a/b?admin=true#frag",
             "identifier did not survive as one encoded segment: {result}"
         );
         assert_eq!(
@@ -3856,7 +3865,7 @@ mod tests {
                 Json(serde_json::json!({
                     "uuid": "group-1",
                     "name": "branches",
-                    "devices": [{"uuid": "device-1"}, {"uuid": "device-2"}],
+                    "devices": [{"uuid": "00000000-0000-4000-8000-000000000001"}, {"uuid": "00000000-0000-4000-8000-000000000002"}],
                 }))
             }),
         );
@@ -4124,7 +4133,7 @@ mod tests {
             get(
                 |axum::extract::Path(device_uuid): axum::extract::Path<String>,
                  Query(query): Query<HashMap<String, String>>| async move {
-                    assert_eq!(device_uuid, "dev-123");
+                    assert_eq!(device_uuid, "00000000-0000-4000-8000-000000000123");
                     assert_eq!(query.get("from").map(String::as_str), Some("0"));
                     assert_eq!(query.get("size").map(String::as_str), Some("5"));
                     Json(serde_json::json!({"items": [], "count": 0}))
@@ -4134,7 +4143,7 @@ mod tests {
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
             .list_device_ca_certificates(
-                "dev-123",
+                "00000000-0000-4000-8000-000000000123",
                 ListRequest::new(0, 5, 100).expect("test page"),
                 &CancellationToken::new(),
             )
@@ -4151,7 +4160,7 @@ mod tests {
             get(
                 |axum::extract::Path(device_uuid): axum::extract::Path<String>,
                  Query(query): Query<HashMap<String, String>>| async move {
-                    assert_eq!(device_uuid, "dev-456");
+                    assert_eq!(device_uuid, "00000000-0000-4000-8000-000000000456");
                     assert_eq!(query.get("from").map(String::as_str), Some("0"));
                     assert_eq!(query.get("size").map(String::as_str), Some("5"));
                     Json(serde_json::json!({"items": [], "count": 0}))
@@ -4161,7 +4170,7 @@ mod tests {
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
             .list_device_local_certificates(
-                "dev-456",
+                "00000000-0000-4000-8000-000000000456",
                 ListRequest::new(0, 5, 100).expect("test page"),
                 &CancellationToken::new(),
             )
@@ -4199,7 +4208,10 @@ mod tests {
         // Production-sized cap: the fetch itself must succeed under it.
         let sdc = client(base_url, 8 * 1024 * 1024);
         let fetched = sdc
-            .list_config_versions("dev-archive", &CancellationToken::new())
+            .list_config_versions(
+                "00000000-0000-4000-8000-0000000000ac",
+                &CancellationToken::new(),
+            )
             .await
             .expect("fetch under max_response_bytes succeeds");
 
@@ -4230,7 +4242,7 @@ mod tests {
             get(
                 |axum::extract::Path(device_uuid): axum::extract::Path<String>,
                  Query(query): Query<HashMap<String, String>>| async move {
-                    assert_eq!(device_uuid, "dev-789");
+                    assert_eq!(device_uuid, "00000000-0000-4000-8000-000000000789");
                     // This endpoint has no pagination parameters; adding them later
                     // would be a silent contract change.
                     assert!(
@@ -4243,38 +4255,13 @@ mod tests {
         );
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
-            .list_config_versions("dev-789", &CancellationToken::new())
+            .list_config_versions(
+                "00000000-0000-4000-8000-000000000789",
+                &CancellationToken::new(),
+            )
             .await
             .expect("list succeeds");
         assert_eq!(result["count"], 0);
-        server.abort();
-    }
-
-    #[tokio::test]
-    async fn a_device_uuid_in_config_versions_cannot_escape_its_collection() {
-        let seen: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let recorder = seen.clone();
-        let app = Router::new().fallback(move |uri: axum::http::Uri| {
-            let recorder = recorder.clone();
-            async move {
-                recorder
-                    .lock()
-                    .expect("record path")
-                    .push(uri.path().to_owned());
-                Json(serde_json::json!({}))
-            }
-        });
-        let (base_url, server) = serve(app).await;
-        let sdc = client(base_url, 4096);
-
-        sdc.list_config_versions("../../api/v1/devices", &CancellationToken::new())
-            .await
-            .expect("the request is built, not refused");
-        let path = seen.lock().expect("read path")[0].clone();
-        assert!(
-            !path.contains("/../"),
-            "path traversal must be percent-encoded, not literal: {path}"
-        );
         server.abort();
     }
 
@@ -4300,12 +4287,18 @@ mod tests {
             DeviceConfigSection::RoutingInstances,
             DeviceConfigSection::IdpSensors,
         ] {
-            sdc.list_device_config("d1", section, None, page(), &ct)
-                .await
-                .expect("list");
+            sdc.list_device_config(
+                "00000000-0000-4000-8000-0000000000d1",
+                section,
+                None,
+                page(),
+                &ct,
+            )
+            .await
+            .expect("list");
         }
         sdc.list_device_config(
-            "d1",
+            "00000000-0000-4000-8000-0000000000d1",
             DeviceConfigSection::Subinterfaces,
             Some("ge-0/0/1"),
             page(),
@@ -4313,20 +4306,20 @@ mod tests {
         )
         .await
         .expect("per-interface list");
-        sdc.get_device_config_revision("d1", &ct)
+        sdc.get_device_config_revision("00000000-0000-4000-8000-0000000000d1", &ct)
             .await
             .expect("revision");
         let seen = seen.lock().expect("read").clone();
         assert_eq!(
             seen,
             vec![
-                "/api/v1/devices/d1/config/interfaces?from=0&size=3",
-                "/api/v1/devices/d1/config/subinterfaces?from=0&size=3",
-                "/api/v1/devices/d1/config/zones?from=0&size=3",
-                "/api/v1/devices/d1/config/routing_instances?from=0&size=3",
-                "/api/v1/devices/d1/config/idp_sensors?from=0&size=3",
-                "/api/v1/devices/d1/config/interfaces/ge-0_0_1/subinterfaces?from=0&size=3",
-                "/api/v1/devices/d1/config/latest_version",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/interfaces?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/subinterfaces?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/zones?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/routing_instances?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/idp_sensors?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/interfaces/ge-0_0_1/subinterfaces?from=0&size=3",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/config/latest_version",
             ]
         );
         server.abort();
@@ -4337,7 +4330,7 @@ mod tests {
         let sdc = client(Url::parse("http://127.0.0.1:9/").expect("url"), 4096);
         let error = sdc
             .list_device_config(
-                "d1",
+                "00000000-0000-4000-8000-0000000000d1",
                 DeviceConfigSection::Zones,
                 Some("ge-0/0/1"),
                 ListRequest::new(0, 3, 100).expect("test page"),
@@ -4353,7 +4346,7 @@ mod tests {
         let sdc = client(Url::parse("http://127.0.0.1:9/").expect("url"), 4096);
         let error = sdc
             .list_device_config(
-                "d1",
+                "00000000-0000-4000-8000-0000000000d1",
                 DeviceConfigSection::Subinterfaces,
                 Some(".."),
                 ListRequest::new(0, 3, 100).expect("test page"),
@@ -4387,7 +4380,7 @@ mod tests {
         let (base_url, server) = serve(app).await;
         let _ = client(base_url, 4096)
             .list_device_config(
-                "d1",
+                "00000000-0000-4000-8000-0000000000d1",
                 DeviceConfigSection::Subinterfaces,
                 Some("../x"),
                 ListRequest::new(0, 3, 100).expect("test page"),
@@ -4410,7 +4403,7 @@ mod tests {
             get(
                 |axum::extract::Path(device_uuid): axum::extract::Path<String>,
                  Query(query): Query<HashMap<String, String>>| async move {
-                    assert_eq!(device_uuid, "dev-789");
+                    assert_eq!(device_uuid, "00000000-0000-4000-8000-000000000789");
                     assert_eq!(query.get("from").map(String::as_str), Some("0"));
                     assert_eq!(query.get("size").map(String::as_str), Some("10"));
                     Json(serde_json::json!({"items": [], "count": 0}))
@@ -4420,7 +4413,7 @@ mod tests {
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
             .list_licenses(
-                "dev-789",
+                "00000000-0000-4000-8000-000000000789",
                 ListRequest::new(0, 10, 100).expect("test page"),
                 &CancellationToken::new(),
             )
@@ -4439,7 +4432,7 @@ mod tests {
                     String,
                     String,
                 )>| async move {
-                    assert_eq!(device_uuid, "dev-abc");
+                    assert_eq!(device_uuid, "00000000-0000-4000-8000-000000000abc");
                     assert_eq!(license_uuid, "lic-xyz");
                     Json(serde_json::json!({
                         "uuid": "lic-xyz",
@@ -4451,12 +4444,56 @@ mod tests {
         );
         let (base_url, server) = serve(app).await;
         let result = client(base_url, 4096)
-            .get_license("dev-abc", "lic-xyz", &CancellationToken::new())
+            .get_license(
+                "00000000-0000-4000-8000-000000000abc",
+                "lic-xyz",
+                &CancellationToken::new(),
+            )
             .await
             .expect("get succeeds");
         assert_eq!(result["uuid"], "lic-xyz");
         assert_eq!(result["name"], "test-license");
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn device_path_identifiers_must_be_uuids() {
+        let sdc = client(
+            Url::parse("https://example.invalid/").expect("test URL"),
+            1024,
+        );
+        let ct = CancellationToken::new();
+        let page = || ListRequest::new(0, 10, 100).expect("test page");
+        let body = serde_json::json!({"name": "x"});
+        for id in ["local_certificates", "ca_certificates", "sync", "dev-1"] {
+            let errors = [
+                sdc.get_device(id, &ct).await.err(),
+                sdc.list_config_versions(id, &ct).await.err(),
+                sdc.list_device_config(id, DeviceConfigSection::Zones, None, page(), &ct)
+                    .await
+                    .err(),
+                sdc.get_device_config_revision(id, &ct).await.err(),
+                sdc.get_rma_state(id, &ct).await.err(),
+                sdc.list_device_ca_certificates(id, page(), &ct).await.err(),
+                sdc.list_device_local_certificates(id, page(), &ct)
+                    .await
+                    .err(),
+                sdc.list_licenses(id, page(), &ct).await.err(),
+                sdc.get_license(id, "lic-1", &ct).await.err(),
+                sdc.preview_device_result("preview-1", id, &ct).await.err(),
+                sdc.deploy_device_result("deploy-1", id, &ct).await.err(),
+                sdc.install_license(id, &body, &ct).await.err(),
+                sdc.install_ca_certificate(id, &body, &ct).await.err(),
+                sdc.install_local_certificate(id, &body, &ct).await.err(),
+                sdc.delete_certificate(id, &body, &ct).await.err(),
+            ];
+            for (index, error) in errors.into_iter().enumerate() {
+                assert!(
+                    matches!(error, Some(SdcError::InvalidIdentifier { .. })),
+                    "call {index} accepted {id:?}: {error:?}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
@@ -4483,7 +4520,11 @@ mod tests {
 
         // Control character in license_uuid is refused
         let error = sdc
-            .get_license("dev-1", "lic\n123", &CancellationToken::new())
+            .get_license(
+                "00000000-0000-4000-8000-000000000001",
+                "lic\n123",
+                &CancellationToken::new(),
+            )
             .await
             .expect_err("license_uuid with control char must be refused");
         assert!(matches!(
@@ -4505,7 +4546,7 @@ mod tests {
                 )>,
                  Query(query): Query<HashMap<String, String>>| async move {
                     assert_eq!(preview_id, "preview-123");
-                    assert_eq!(device_id, "device-456");
+                    assert_eq!(device_id, "00000000-0000-4000-8000-000000001456");
                     assert_eq!(
                         query.get("format").map(String::as_str),
                         Some("XML"),
@@ -4519,7 +4560,11 @@ mod tests {
         );
         let (base_url, server) = serve(app).await;
         let _result = client(base_url, 4096)
-            .preview_device_result("preview-123", "device-456", &CancellationToken::new())
+            .preview_device_result(
+                "preview-123",
+                "00000000-0000-4000-8000-000000001456",
+                &CancellationToken::new(),
+            )
             .await
             .expect("preview_device_result succeeds");
         server.abort();
@@ -4953,7 +4998,10 @@ mod tests {
             get(|Query(query): Query<HashMap<String, String>>| async move {
                 assert_eq!(query.get("offset").map(String::as_str), Some("2"));
                 assert_eq!(query.get("limit").map(String::as_str), Some("5"));
-                assert_eq!(query.get("device_id").map(String::as_str), Some("d1"));
+                assert_eq!(
+                    query.get("device_id").map(String::as_str),
+                    Some("00000000-0000-4000-8000-0000000000d1")
+                );
                 assert!(
                     !query.contains_key("size"),
                     "from/size vocabulary leaked: {query:?}"
@@ -4964,7 +5012,7 @@ mod tests {
         let (base_url, server) = serve(app).await;
         client(base_url, 4096)
             .list_device_global_settings(
-                Some("d1"),
+                Some("00000000-0000-4000-8000-0000000000d1"),
                 ListRequest::new(2, 5, 100).expect("test page"),
                 &CancellationToken::new(),
             )
@@ -4993,15 +5041,19 @@ mod tests {
         sdc.get_image_job_status(ImageJob::Stage, "s1", &ct)
             .await
             .expect("stage");
-        sdc.get_image_job_status(ImageJob::Deploy, "d1", &ct)
-            .await
-            .expect("deploy");
+        sdc.get_image_job_status(
+            ImageJob::Deploy,
+            "00000000-0000-4000-8000-0000000000d1",
+            &ct,
+        )
+        .await
+        .expect("deploy");
         assert_eq!(
             seen.lock().expect("read").clone(),
             vec![
                 "/api/v1/device_image_definitions?from=0&size=2",
                 "/api/v1/device_image_definitions/stage_image/s1",
-                "/api/v1/device_image_definitions/deploy_image/d1",
+                "/api/v1/device_image_definitions/deploy_image/00000000-0000-4000-8000-0000000000d1",
             ]
         );
         server.abort();
@@ -5022,7 +5074,9 @@ mod tests {
         let sdc = client(base_url, 4096);
         let ct = CancellationToken::new();
         sdc.get_mnha_sync_status("m1", &ct).await.expect("mnha");
-        sdc.get_rma_state("dev1", &ct).await.expect("rma state");
+        sdc.get_rma_state("00000000-0000-4000-8000-0000000000d1", &ct)
+            .await
+            .expect("rma state");
         sdc.get_rma_reactivation_status("r1", &ct)
             .await
             .expect("reactivation");
@@ -5030,7 +5084,7 @@ mod tests {
             seen.lock().expect("read").clone(),
             vec![
                 "/api/v1/mnha_clusters/sync/m1",
-                "/api/v1/devices/dev1/rma/state",
+                "/api/v1/devices/00000000-0000-4000-8000-0000000000d1/rma/state",
                 "/api/v1/devices/rma/reactivate/r1",
             ]
         );

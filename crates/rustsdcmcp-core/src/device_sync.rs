@@ -657,12 +657,12 @@ mod tests {
 
     fn before_state() -> Value {
         json!({
-            "dev-a": {
+            "00000000-0000-4000-8000-00000000000a": {
                 "device_sync_status": "OUT_OF_SYNC",
                 "inventory_sync_info": {"overall_sync_status": "OUT_OF_SYNC"},
                 "device_config_state": "OUT_OF_BAND_CHANGED",
             },
-            "dev-b": {
+            "00000000-0000-4000-8000-00000000000b": {
                 "device_sync_status": "IN_SYNC",
                 "inventory_sync_info": {"overall_sync_status": "IN_SYNC"},
             },
@@ -675,12 +675,18 @@ mod tests {
     #[test]
     fn device_order_does_not_change_the_digest() {
         let one = SdcPreparedDeviceSync::new(
-            vec!["dev-a".to_owned(), "dev-b".to_owned()],
+            vec![
+                "00000000-0000-4000-8000-00000000000a".to_owned(),
+                "00000000-0000-4000-8000-00000000000b".to_owned(),
+            ],
             before_state(),
         )
         .expect("prepare");
         let other = SdcPreparedDeviceSync::new(
-            vec!["dev-b".to_owned(), "dev-a".to_owned()],
+            vec![
+                "00000000-0000-4000-8000-00000000000b".to_owned(),
+                "00000000-0000-4000-8000-00000000000a".to_owned(),
+            ],
             before_state(),
         )
         .expect("prepare");
@@ -693,7 +699,10 @@ mod tests {
     #[test]
     fn a_repeated_device_is_refused() {
         let result = SdcPreparedDeviceSync::new(
-            vec!["dev-a".to_owned(), "dev-a".to_owned()],
+            vec![
+                "00000000-0000-4000-8000-00000000000a".to_owned(),
+                "00000000-0000-4000-8000-00000000000a".to_owned(),
+            ],
             before_state(),
         );
 
@@ -716,11 +725,14 @@ mod tests {
     /// state differed at plan time, that is a different plan.
     #[test]
     fn a_different_observed_state_is_a_different_plan() {
-        let planned =
-            SdcPreparedDeviceSync::new(vec!["dev-a".to_owned()], before_state()).expect("prepare");
+        let planned = SdcPreparedDeviceSync::new(
+            vec!["00000000-0000-4000-8000-00000000000a".to_owned()],
+            before_state(),
+        )
+        .expect("prepare");
         let drifted = SdcPreparedDeviceSync::new(
-            vec!["dev-a".to_owned()],
-            json!({"dev-a": {
+            vec!["00000000-0000-4000-8000-00000000000a".to_owned()],
+            json!({"00000000-0000-4000-8000-00000000000a": {
                 "device_sync_status": "IN_SYNC",
                 "inventory_sync_info": {"overall_sync_status": "IN_SYNC"},
             }}),
@@ -739,8 +751,11 @@ mod tests {
     /// single most important thing on this plan.
     #[test]
     fn the_plan_states_its_direction_and_its_limits() {
-        let prepared =
-            SdcPreparedDeviceSync::new(vec!["dev-a".to_owned()], before_state()).expect("prepare");
+        let prepared = SdcPreparedDeviceSync::new(
+            vec!["00000000-0000-4000-8000-00000000000a".to_owned()],
+            before_state(),
+        )
+        .expect("prepare");
 
         let plan = prepared.plan();
         let direction = plan["direction"].as_str().unwrap_or_default();
@@ -760,10 +775,16 @@ mod tests {
     /// Tampering with a persisted envelope must be caught on reload.
     #[test]
     fn a_tampered_envelope_fails_validation() {
-        let prepared =
-            SdcPreparedDeviceSync::new(vec!["dev-a".to_owned()], before_state()).expect("prepare");
+        let prepared = SdcPreparedDeviceSync::new(
+            vec!["00000000-0000-4000-8000-00000000000a".to_owned()],
+            before_state(),
+        )
+        .expect("prepare");
         let mut raw = serde_json::to_value(&prepared).expect("serialize");
-        raw["device_uuids"] = json!(["dev-a", "dev-smuggled"]);
+        raw["device_uuids"] = json!([
+            "00000000-0000-4000-8000-00000000000a",
+            "00000000-0000-4000-8000-0000000000ff"
+        ]);
 
         let tampered: SdcPreparedDeviceSync =
             serde_json::from_value(raw).expect("deserialize tampered");
@@ -809,8 +830,11 @@ mod tests {
     /// the sync leaves it untouched.
     #[test]
     fn drift_is_detected_on_the_inventory_pair_this_sync_moves() {
-        let planned =
-            SdcPreparedDeviceSync::new(vec!["dev-a".to_owned()], before_state()).expect("prepare");
+        let planned = SdcPreparedDeviceSync::new(
+            vec!["00000000-0000-4000-8000-00000000000a".to_owned()],
+            before_state(),
+        )
+        .expect("prepare");
 
         // Someone else synced it: the inventory pair moved, config state did not.
         let after_someone_else_synced = json!({
@@ -818,7 +842,10 @@ mod tests {
             "inventory_sync_info": {"overall_sync_status": "IN_SYNC"},
             "device_config_state": "OUT_OF_BAND_CHANGED",
         });
-        let then = planned.before().get("dev-a").expect("planned device");
+        let then = planned
+            .before()
+            .get("00000000-0000-4000-8000-00000000000a")
+            .expect("planned device");
 
         assert_ne!(
             inventory_state(&after_someone_else_synced),
@@ -837,15 +864,25 @@ mod tests {
             .collect();
         assert!(SdcPreparedDeviceSync::canonical_device_list(too_many).is_err());
 
-        let malformed = vec!["dev-a".to_owned(), "bad uuid".to_owned()];
+        let malformed = vec![
+            "00000000-0000-4000-8000-00000000000a".to_owned(),
+            "bad uuid".to_owned(),
+        ];
         assert!(SdcPreparedDeviceSync::canonical_device_list(malformed).is_err());
 
         let good = SdcPreparedDeviceSync::canonical_device_list(vec![
-            "dev-b".to_owned(),
-            "dev-a".to_owned(),
+            "00000000-0000-4000-8000-00000000000b".to_owned(),
+            "00000000-0000-4000-8000-00000000000a".to_owned(),
         ])
         .expect("a valid list canonicalises");
-        assert_eq!(good, vec!["dev-a".to_owned(), "dev-b".to_owned()], "sorted");
+        assert_eq!(
+            good,
+            vec![
+                "00000000-0000-4000-8000-00000000000a".to_owned(),
+                "00000000-0000-4000-8000-00000000000b".to_owned()
+            ],
+            "sorted"
+        );
     }
 
     /// A bulk sync answers one overall status and a result per device. Reporting
@@ -857,13 +894,13 @@ mod tests {
             status: DeviceSyncStatus::Failure,
             device_sync_status: vec![
                 DeviceSyncEntry {
-                    uuid: "dev-a".to_owned(),
+                    uuid: "00000000-0000-4000-8000-00000000000a".to_owned(),
                     name: "host-a".to_owned(),
                     status: DeviceSyncStatus::Success,
                     message: "Successful sync inventory".to_owned(),
                 },
                 DeviceSyncEntry {
-                    uuid: "dev-b".to_owned(),
+                    uuid: "00000000-0000-4000-8000-00000000000b".to_owned(),
                     name: "host-b".to_owned(),
                     status: DeviceSyncStatus::Failure,
                     message: "device unreachable".to_owned(),
@@ -874,7 +911,10 @@ mod tests {
         let failures = job.failures();
 
         assert_eq!(failures.len(), 1, "only the failed device is reported");
-        assert!(failures[0].contains("dev-b"), "{failures:?}");
+        assert!(
+            failures[0].contains("00000000-0000-4000-8000-00000000000b"),
+            "{failures:?}"
+        );
         assert!(failures[0].contains("device unreachable"), "{failures:?}");
     }
 

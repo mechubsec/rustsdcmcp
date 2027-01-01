@@ -13,6 +13,8 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Changed
 
+- Device identifiers used in request paths must now be UUIDs, as the SDC API
+  specifies. Any other value is refused before a request is sent.
 - Change sets are now bound to `expected_tenant_id` as well as the `tenant`
   alias and endpoint. One prepared for another Organization ID is refused at
   approve and apply. This also applies once to every change set still pending

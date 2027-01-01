@@ -238,7 +238,7 @@ async fn commit_with_reads(base_url: &str) -> Vec<Run> {
             base_url,
             SdcPreparedLicenseWrite::new(
                 LicenseWriteOperation::InstallLicense,
-                "device-123".to_owned(),
+                "00000000-0000-4000-8000-000000001123".to_owned(),
                 json!({"license_file": "TEST-KEY-123"}),
                 empty_list()
             )
@@ -249,7 +249,11 @@ async fn commit_with_reads(base_url: &str) -> Vec<Run> {
             "device sync",
             SdcDeviceSyncTransaction,
             base_url,
-            SdcPreparedDeviceSync::new(vec!["device-1".to_owned()], json!({})).expect("prepared"),
+            SdcPreparedDeviceSync::new(
+                vec!["00000000-0000-4000-8000-000000000001".to_owned()],
+                json!({})
+            )
+            .expect("prepared"),
             |prepared| prepared
         ),
     ]
@@ -390,7 +394,7 @@ async fn license_job(post: (u16, &'static str), poll: (u16, &'static str)) -> Ru
         &base_url,
         SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
-            "device-123".to_owned(),
+            "00000000-0000-4000-8000-000000001123".to_owned(),
             json!({"license_file": "TEST-KEY-123"}),
             empty_list()
         )
@@ -508,8 +512,13 @@ async fn license_and_certificate_jobs_follow_the_spec() {
             endpoint,
             SdcLicenseTransaction,
             &base_url,
-            SdcPreparedLicenseWrite::new(action, "device-123".to_owned(), request.clone(), before)
-                .expect("prepared"),
+            SdcPreparedLicenseWrite::new(
+                action,
+                "00000000-0000-4000-8000-000000001123".to_owned(),
+                request.clone(),
+                before
+            )
+            .expect("prepared"),
             |prepared| prepared
         );
         assert!(
@@ -553,7 +562,7 @@ fn an_install_body_outside_the_spec_is_refused() {
     ] {
         let result = SdcPreparedLicenseWrite::new(
             action,
-            "device-123".to_owned(),
+            "00000000-0000-4000-8000-000000001123".to_owned(),
             request.clone(),
             empty_list(),
         );
