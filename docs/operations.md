@@ -21,7 +21,7 @@ Current source pins all eight shared `mecmcp` crates — `mecmcp-audit`,
 `mecmcp-secret`, `mecmcp-server`, and `mecmcp-transport` — to `v0.42.0`.
 The immutable acceptance record for the
 original lab deployment, built before any of the tagged releases, is
-[`lab-deployment-606.md`](lab-deployment-606.md).
+[`lab-deployment.md`](lab-deployment.md).
 
 The temporary compatibility symbols this section used to warn about are gone.
 The `compat/` layer was deleted in #36 on the move to mecmcp 0.7.2, and the
@@ -48,10 +48,49 @@ the credential into JSON or record it in command history.
 
 The systemd unit binds the Streamable HTTP endpoint only to
 `http://127.0.0.1:30032/mcp`. Do not expose this listener directly. Reach it
-through an authenticated SSH tunnel from an authorized workstation:
+through an authenticated SSH tunnel from an authorized workstation, using a
+dedicated account that can only forward that one port.
+
+### Tunnel account
+
+The installer does not create this account. Create a key for the tunnel on the
+workstation. The durable unit below cannot answer a passphrase prompt, so leave
+it empty or load the key into an agent the unit can reach:
 
 ```console
-ssh -N -L 30032:127.0.0.1:30032 root@your-deployment-host
+ssh-keygen -t ed25519 -f ~/.ssh/rustsdcmcp-tunnel
+```
+
+Then, as root on the deployment host (which needs an OpenSSH server), create the
+account. Replace `PUBLIC_KEY` with the contents of `rustsdcmcp-tunnel.pub`:
+
+```bash
+useradd --system --create-home --shell /usr/sbin/nologin rustsdcmcp-tunnel
+install -d -m 0700 -o rustsdcmcp-tunnel -g rustsdcmcp-tunnel /home/rustsdcmcp-tunnel/.ssh
+echo 'restrict,port-forwarding,permitopen="127.0.0.1:30032" PUBLIC_KEY' \
+    > /home/rustsdcmcp-tunnel/.ssh/authorized_keys
+chown rustsdcmcp-tunnel:rustsdcmcp-tunnel /home/rustsdcmcp-tunnel/.ssh/authorized_keys
+chmod 0600 /home/rustsdcmcp-tunnel/.ssh/authorized_keys
+```
+
+`permitopen` limits only local (`-L`) TCP forwarding. To refuse remote and
+Unix-socket forwarding too, add
+`/etc/ssh/sshd_config.d/rustsdcmcp-tunnel.conf`:
+
+```text
+Match User rustsdcmcp-tunnel
+    AllowTcpForwarding local
+    AllowStreamLocalForwarding no
+    PermitOpen 127.0.0.1:30032
+    ForceCommand /usr/sbin/nologin
+```
+
+Check and apply it with `sshd -t && systemctl reload ssh`.
+
+### Opening the tunnel
+
+```console
+ssh -N -i ~/.ssh/rustsdcmcp-tunnel -L 30032:127.0.0.1:30032 rustsdcmcp-tunnel@your-deployment-host
 ```
 
 `your-deployment-host` is supplied by whoever runs the deployment; it is not a
