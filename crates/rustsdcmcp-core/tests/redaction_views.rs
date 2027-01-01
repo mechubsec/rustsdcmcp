@@ -38,7 +38,7 @@ fn approval_view_shows_object_names_and_keeps_secrets_masked() {
         "FAKE-description-value",
         "ENC FAKE",
     ] {
-        assert!(!rendered.contains(secret), "{secret}: {rendered}");
+        assert!(!rendered.contains(secret), "a masked value was shown");
     }
 }
 

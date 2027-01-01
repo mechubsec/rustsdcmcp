@@ -122,7 +122,7 @@ fn normalize_key(key: &str) -> String {
 /// `null` stays `null`: it carries no secret, and rewriting it would claim
 /// one existed.
 ///
-/// [`RENDERED_CONFIG_KEYS`] fields are pulled out before the generic scan runs
+/// `RENDERED_CONFIG_KEYS` fields are pulled out before the generic scan runs
 /// and spliced back in afterward, redacted by `redact_config_diff` instead —
 /// see that function's doc comment for why.
 #[must_use]
@@ -161,7 +161,7 @@ const OBJECT_NAME_KEYS: &[&str] = &[
 const NAME_MARKER: char = '\u{E001}';
 
 /// [`redact_secrets`] for approval views: object names, in
-/// [`OBJECT_NAME_KEYS`] fields and XML `<name>` elements, are shown verbatim
+/// `OBJECT_NAME_KEYS` fields and XML `<name>` elements, are shown verbatim
 /// so an approver can tell which objects a change touches.
 ///
 /// Each name is swapped for an inert placeholder before the normal scan and
