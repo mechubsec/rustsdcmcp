@@ -1,0 +1,355 @@
+{
+ "AddressInput": {
+  "address": {
+   "uuid": null
+  },
+  "address_type": null,
+  "address_version": null,
+  "dag": {
+   "feed": null,
+   "feedservername": null,
+   "path": null,
+   "properties": {
+    "name": null,
+    "values": null
+   }
+  },
+  "dag_category": null,
+  "default_address": null,
+  "description": null,
+  "dns_address_type": null,
+  "host_name": null,
+  "ip_address": null,
+  "name": null,
+  "update_disabled": null,
+  "variable_address_map": {
+   "address_uuid": null,
+   "device_uuid": null
+  }
+ },
+ "ApplicationInput": {
+  "app_sig_type": null,
+  "application": {
+   "uuid": null
+  },
+  "application_mapping": {
+   "address_based": {
+    "address_list": {
+     "address_name": null,
+     "cidr": null,
+     "ip": null,
+     "tcp_port": null,
+     "udp_port": null
+    }
+   },
+   "icmp_based": {
+    "icmp_code": null,
+    "icmp_type": null
+   },
+   "ip_protocol_based": {
+    "ip_protocol": null
+   },
+   "signature_based": {
+    "protocol": {
+     "protocol": null,
+     "protocol_name": null,
+     "signature": {
+      "member": {
+       "context": null,
+       "direction": null,
+       "member_name": null,
+       "pattern": null
+      },
+      "port_range": null,
+      "signature_name": null
+     }
+    }
+   }
+  },
+  "cacheable": null,
+  "category": null,
+  "characteristics": null,
+  "description": null,
+  "name": null,
+  "order": null,
+  "priority": null,
+  "risk": null,
+  "sub_category": null
+ },
+ "FirewallPolicyRuleInput": {
+  "action": null,
+  "advanced_security": {
+   "aamw_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "content_security_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "flow_based_antivirus_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "icap_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "ips_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "secintel_profile_group": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "ssl_proxy_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "swp_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   }
+  },
+  "applications": {
+   "object_name": null,
+   "object_type": null,
+   "object_uuid": null
+  },
+  "description": null,
+  "destinations": {
+   "address_excluded": null,
+   "addresses": {
+    "name": null,
+    "uuid": null
+   },
+   "gbp_tags": {
+    "name": null,
+    "uuid": null
+   },
+   "url_category_lists": {
+    "name": null,
+    "uuid": null
+   },
+   "zones": {
+    "managed_variable": null,
+    "name": null,
+    "uuid": null
+   }
+  },
+  "disabled": null,
+  "ipsec_vpn": null,
+  "name": null,
+  "options": {
+   "counter": {
+    "enable": null
+   },
+   "logging": {
+    "session_close_log": null,
+    "session_initiate_log": null
+   },
+   "policy_profile": {
+    "inherited": null,
+    "name": null,
+    "uuid": null
+   },
+   "redirect_profile": {
+    "name": null,
+    "uuid": null
+   },
+   "scheduler": {
+    "name": null,
+    "uuid": null
+   }
+  },
+  "position": null,
+  "sources": {
+   "address_excluded": null,
+   "addresses": {
+    "name": null,
+    "uuid": null
+   },
+   "gbp_tags": {
+    "name": null,
+    "uuid": null
+   },
+   "identities": {
+    "name": null,
+    "uuid": null
+   },
+   "zones": {
+    "managed_variable": null,
+    "name": null,
+    "uuid": null
+   }
+  }
+ },
+ "NatPolicyInput": {
+  "description": null,
+  "enable_auto_arp": null,
+  "name": null,
+  "order": null,
+  "proxy_arp_managed": null
+ },
+ "NatRuleGroupInput": {
+  "description": null,
+  "name": null,
+  "position": null
+ },
+ "NatRuleInput": {
+  "applications": {
+   "protocols": {
+    "protocol": null
+   },
+   "services": {
+    "is_group": null,
+    "name": null,
+    "uuid": null
+   },
+   "type": null
+  },
+  "description": null,
+  "destinations": {
+   "addresses": {
+    "address_type": null,
+    "name": null,
+    "uuid": null
+   },
+   "ports": null,
+   "traffic_scope": {
+    "items": {
+     "managed_variable": null,
+     "name": null,
+     "uuid": null
+    },
+    "type": null
+   }
+  },
+  "disabled": null,
+  "mapped_port": null,
+  "name": null,
+  "nat_type": null,
+  "persistent_nat_settings": {
+   "address_mapping": null,
+   "inactivity_timeout": null,
+   "max_session_number": null,
+   "persistent_nat_type": null
+  },
+  "position": null,
+  "sources": {
+   "addresses": {
+    "address_type": null,
+    "name": null,
+    "uuid": null
+   },
+   "ports": null,
+   "traffic_scope": {
+    "items": {
+     "managed_variable": null,
+     "name": null,
+     "uuid": null
+    },
+    "type": null
+   }
+  },
+  "translations": {
+   "egress_interfaces": null,
+   "ipv6_prefix": {
+    "address_type": null,
+    "name": null,
+    "uuid": null
+   },
+   "nat_pool": {
+    "id": null,
+    "name": null
+   },
+   "proxy_arp": {
+    "arp_entries": {
+     "address": {
+      "address_type": null,
+      "name": null,
+      "uuid": null
+     },
+     "intf_value": null,
+     "range_ip": null
+    },
+    "proxy_arp_enabled": null
+   },
+   "proxy_ndp": {
+    "proxy_ndp_enabled": null,
+    "proxy_ndp_entries": {
+     "address": {
+      "address_type": null,
+      "name": null,
+      "uuid": null
+     },
+     "intf_value": null,
+     "range_ip": null
+    }
+   },
+   "routing_instance": null,
+   "translated_address": {
+    "address_type": null,
+    "name": null,
+    "uuid": null
+   },
+   "translation_type": null
+  }
+ },
+ "SchedulerInput": {
+  "description": null,
+  "name": null,
+  "schedules": {
+   "schedule": {
+    "all-day": null,
+    "day": null,
+    "exclude": null,
+    "id": null,
+    "start-time1": null,
+    "start-time2": null,
+    "stop-time1": null,
+    "stop-time2": null,
+    "title": null
+   }
+  },
+  "start-date1": null,
+  "start-date2": null,
+  "stop-date1": null,
+  "stop-date2": null
+ },
+ "ServicesInput": {
+  "block_message": null,
+  "description": null,
+  "name": null,
+  "protocols": {
+   "alg": null,
+   "disable_timeout": null,
+   "dst_port": null,
+   "icmp_code": null,
+   "icmp_type": null,
+   "inactivity_timeout": null,
+   "ms_rpc_protocol_type": null,
+   "ms_rpc_uuid": null,
+   "protocol_description": null,
+   "protocol_name": null,
+   "protocol_number": null,
+   "protocol_type": null,
+   "rpc_program_number": null,
+   "src_port": null,
+   "sun_rpc_protocol_type": null
+  },
+  "service_type": null,
+  "services": {
+   "uuid": null
+  }
+ }
+}

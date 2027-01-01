@@ -21,6 +21,7 @@ mod redact;
 mod rule_layout;
 mod rule_write;
 mod template_check;
+mod warnings;
 #[cfg(test)]
 mod write_outcome_tests;
 

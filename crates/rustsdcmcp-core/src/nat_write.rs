@@ -187,6 +187,18 @@ impl SdcPreparedNatWrite {
         Ok(())
     }
 
+    /// Advisory warnings for the approver. They are not part of the digest.
+    #[must_use]
+    pub fn warnings(&self) -> Vec<String> {
+        use NatWriteOperation::*;
+        let schema = match self.action {
+            CreatePolicy | UpdatePolicy | DeletePolicy => "NatPolicyInput",
+            CreateRule | UpdateRule | DeleteRule => "NatRuleInput",
+            CreateRuleGroup | UpdateRuleGroup => "NatRuleGroupInput",
+        };
+        crate::warnings::write_warnings(schema, &self.before, &self.request)
+    }
+
     /// Revalidate shape, bounds, and digest integrity.
     ///
     /// # Errors

@@ -210,6 +210,13 @@ impl SdcPreparedFirewallRuleWrite {
         )
     }
 
+    /// Advisory warnings for the approver. They are not part of the digest.
+    #[must_use]
+    pub fn warnings(&self) -> Vec<String> {
+        let schema = "FirewallPolicyRuleInput";
+        crate::warnings::write_warnings(schema, &self.before, &self.request)
+    }
+
     /// Revalidate shape, bounds, and digest integrity.
     ///
     /// # Errors
@@ -574,6 +581,8 @@ pub struct FirewallRulePrepareResult {
     pub change_set: ChangeSetOutput,
     /// Exact rule write bound by the plan digest.
     pub prepared_change: SdcPreparedFirewallRuleWrite,
+    /// Advisory warnings to show the approver.
+    pub warnings: Vec<String>,
 }
 
 /// Result of applying one approved firewall rule write.

@@ -3704,7 +3704,7 @@ impl SdcHandler {
 
     #[tool(
         name = "prepare_sdc_object_write",
-        description = "Plan one address, application, service, or scheduler write and create a digest-bound change set. This does not write."
+        description = "Plan one address, application, service, or scheduler write and create a digest-bound change set. This does not write. Show any `warnings` in the result to the approver."
     )]
     async fn prepare_sdc_object_write(
         &self,
@@ -3885,7 +3885,7 @@ impl SdcHandler {
 
     #[tool(
         name = "prepare_sdc_firewall_rule_write",
-        description = "Plan one firewall policy rule create, update, or delete and create a digest-bound change set. This does not write."
+        description = "Plan one firewall policy rule create, update, or delete and create a digest-bound change set. This does not write. Show any `warnings` in the result to the approver."
     )]
     async fn prepare_sdc_firewall_rule_write(
         &self,
@@ -4037,7 +4037,7 @@ impl SdcHandler {
 
     #[tool(
         name = "prepare_sdc_nat_write",
-        description = "Plan one NAT policy, rule, or rule-group write and create a digest-bound change set. This does not write."
+        description = "Plan one NAT policy, rule, or rule-group write and create a digest-bound change set. This does not write. Show any `warnings` in the result to the approver."
     )]
     async fn prepare_sdc_nat_write(
         &self,

@@ -522,6 +522,19 @@ impl DeviceTransaction for SdcTransaction {
     }
 }
 
+/// A stored write as the approver sees it: as staged, plus its warnings.
+fn with_warnings<T: serde::de::DeserializeOwned>(
+    action: &Value,
+    warnings: impl FnOnce(&T) -> Vec<String>,
+) -> Result<Value, SdcError> {
+    let prepared: T = serde_json::from_value(action.clone()).map_err(|error| {
+        SdcError::ChangeControl(format!("failed to deserialize prepared write: {error}"))
+    })?;
+    let mut view = action.clone();
+    view["warnings"] = Value::from(warnings(&prepared));
+    Ok(view)
+}
+
 /// Output of the SDC object-write plan phase.
 #[derive(Debug, Clone, Serialize)]
 pub struct ObjectPrepareResult {
@@ -529,6 +542,8 @@ pub struct ObjectPrepareResult {
     pub change_set: ChangeSetOutput,
     /// Exact object write bound by the plan digest.
     pub prepared_change: SdcPreparedObjectWrite,
+    /// Advisory warnings to show the approver.
+    pub warnings: Vec<String>,
 }
 
 /// Result of applying one approved SDC object write.
@@ -551,6 +566,8 @@ pub struct NatPrepareResult {
     pub change_set: ChangeSetOutput,
     /// Exact NAT write bound by the plan digest.
     pub prepared_change: SdcPreparedNatWrite,
+    /// Advisory warnings to show the approver.
+    pub warnings: Vec<String>,
 }
 
 /// Result of applying one approved SDC NAT write.
@@ -703,6 +720,7 @@ impl ChangeManager {
             .await?;
         Ok(ObjectPrepareResult {
             change_set,
+            warnings: prepared.warnings(),
             prepared_change: prepared,
         })
     }
@@ -1948,6 +1966,7 @@ impl ChangeManager {
             .await?;
         Ok(crate::FirewallRulePrepareResult {
             change_set,
+            warnings: prepared.warnings(),
             prepared_change: prepared,
         })
     }
@@ -2420,6 +2439,7 @@ impl ChangeManager {
             .await?;
         Ok(NatPrepareResult {
             change_set,
+            warnings: prepared.warnings(),
             prepared_change: prepared,
         })
     }
@@ -2947,6 +2967,17 @@ impl ChangeManager {
                     "write_count": writes.len(),
                     "writes": record.actions,
                 }))
+            }
+            Some("object_write") => {
+                with_warnings::<crate::SdcPreparedObjectWrite>(action, |write| write.warnings())
+            }
+            Some("firewall_rule_write") => {
+                with_warnings::<crate::SdcPreparedFirewallRuleWrite>(action, |write| {
+                    write.warnings()
+                })
+            }
+            Some("nat_write") => {
+                with_warnings::<crate::SdcPreparedNatWrite>(action, |write| write.warnings())
             }
             // Every other kind is returned as staged. Their before-state comes
             // from endpoints with no read-path allowlist, so there is nothing
@@ -4971,6 +5002,50 @@ mod tests {
             "staged licence before-state must be projected like the read path: {rendered}"
         );
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn prepare_and_change_set_details_both_carry_write_warnings() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let client = SdcClient::from_test_parts(
+            "http://127.0.0.1:9/",
+            "test-secret".to_owned(),
+            64 * 1024,
+            100,
+        );
+        let manager = ChangeManager::load(
+            client,
+            "tenant-a",
+            "http://127.0.0.1:9/".to_owned(),
+            None,
+            Duration::from_secs(60),
+            false,
+            None,
+            None,
+        )
+        .expect("change manager");
+        let prepared = manager
+            .prepare_object_write(
+                "alice".to_owned(),
+                ObjectWriteAction::Create,
+                WritableResource::Addresses,
+                None,
+                json!({"name": "a", "address_type": "IPADDRESS", "ipaddress": "x"}),
+                &CancellationToken::new(),
+            )
+            .await
+            .expect("an unknown field is warned about, not refused");
+        let rendered = serde_json::to_value(&prepared).expect("serialize");
+        assert!(
+            rendered["warnings"].to_string().contains("ipaddress"),
+            "{rendered}"
+        );
+
+        let details = manager
+            .prepared_change(prepared.change_set.change_set_id.clone())
+            .await
+            .expect("details");
+        assert_eq!(details["warnings"], rendered["warnings"], "{details}");
     }
 
     /// The read tools project SDC responses onto an allowlist; the write path

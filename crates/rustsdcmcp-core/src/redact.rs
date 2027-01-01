@@ -174,6 +174,7 @@ pub fn redact_secrets_keeping_object_names(mut value: Value) -> Value {
         return redact_secrets(value);
     }
     let mut names = Vec::new();
+    lift_warnings(&mut value, &mut names);
     walk_objects(&mut value, &mut String::new(), &mut |map, _| {
         for (key, field) in map.iter_mut() {
             let Value::String(text) = field else {
@@ -191,6 +192,25 @@ pub fn redact_secrets_keeping_object_names(mut value: Value) -> Value {
     let mut value = redact_secrets(value);
     restore_names(&mut value, &names);
     value
+}
+
+/// Lift the server's own write warnings, which name fields and hold no values.
+/// Only at the root of an approval envelope, so a `warnings` field in SDC data
+/// is scanned like any other.
+fn lift_warnings(value: &mut Value, names: &mut Vec<String>) {
+    if value.get("prepared_change").is_none() && value.get("plan_digest").is_none() {
+        return;
+    }
+    let Some(Value::Array(warnings)) = value.get_mut("warnings") else {
+        return;
+    };
+    for warning in warnings {
+        if let Value::String(text) = warning
+            && is_showable_name(text)
+        {
+            *text = lift_name(text, names);
+        }
+    }
 }
 
 /// A `key=value` or `key: value` string is not a plain name, whatever field
