@@ -14,13 +14,13 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    http::{Method, StatusCode, Uri},
+    http::{HeaderMap, Method, StatusCode, Uri},
 };
 use mecmcp_audit::Attribution;
 use mecmcp_changeset::{CommitOptions, CommitOutcome, DeviceTransaction};
 use serde_json::{Value, json};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use tokio_util::sync::CancellationToken;
@@ -239,7 +239,7 @@ async fn commit_with_reads(base_url: &str) -> Vec<Run> {
             SdcPreparedLicenseWrite::new(
                 LicenseWriteOperation::InstallLicense,
                 "device-123".to_owned(),
-                json!({"license_key": "TEST-KEY-123"}),
+                json!({"license_file": "TEST-KEY-123"}),
                 empty_list()
             )
             .expect("prepared"),
@@ -391,7 +391,7 @@ async fn license_job(post: (u16, &'static str), poll: (u16, &'static str)) -> Ru
         SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
             "device-123".to_owned(),
-            json!({"license_key": "TEST-KEY-123"}),
+            json!({"license_file": "TEST-KEY-123"}),
             empty_list()
         )
         .expect("prepared"),
@@ -408,7 +408,7 @@ fn reason_of(run: &Run) -> &str {
 
 #[tokio::test]
 async fn a_failed_poll_after_a_job_was_accepted_keeps_the_job_id() {
-    let run = license_job((200, r#"{"deploy_id":"job-9"}"#), (500, "{}")).await;
+    let run = license_job((200, r#"{"install_license_id":"job-9"}"#), (500, "{}")).await;
     assert_indeterminate(&run, "poll error");
     assert!(reason_of(&run).contains("job-9"), "{}", reason_of(&run));
 }
@@ -416,8 +416,8 @@ async fn a_failed_poll_after_a_job_was_accepted_keeps_the_job_id() {
 #[tokio::test]
 async fn a_job_that_never_finishes_keeps_the_job_id() {
     let run = license_job(
-        (200, r#"{"deploy_id":"job-9"}"#),
-        (200, r#"{"status":"IN_PROGRESS"}"#),
+        (200, r#"{"install_license_id":"job-9"}"#),
+        (200, r#"{"status":"INPROGRESS"}"#),
     )
     .await;
     assert_indeterminate(&run, "deadline");
@@ -434,8 +434,8 @@ async fn an_accepted_job_without_an_id_is_indeterminate() {
 #[tokio::test]
 async fn a_job_that_ends_failed_is_a_known_failure() {
     let run = license_job(
-        (200, r#"{"deploy_id":"job-9"}"#),
-        (200, r#"{"status":"FAILED"}"#),
+        (200, r#"{"install_license_id":"job-9"}"#),
+        (200, r#"{"status":"FAILURE"}"#),
     )
     .await;
     assert!(
@@ -450,6 +450,118 @@ async fn a_job_that_ends_failed_is_a_known_failure() {
         "{:?}",
         run.result
     );
+}
+
+/// Each license and certificate job, with the replies and request encoding in
+/// the vendored spec.
+#[tokio::test]
+async fn license_and_certificate_jobs_follow_the_spec() {
+    use LicenseWriteOperation::{
+        DeleteCertificate, InstallCaCertificate, InstallLicense, InstallLocalCertificate,
+    };
+    let cases = [
+        (
+            InstallLicense,
+            "install_license",
+            json!({"license_file": "L", "secondary_license_file": "S"}),
+        ),
+        (
+            InstallCaCertificate,
+            "install_ca_certificate",
+            json!({"ca_certificate": "C", "ca_profile_id": "p"}),
+        ),
+        (
+            InstallLocalCertificate,
+            "install_local_certificate",
+            json!({"certificate_id": "c", "local_certificate": "C",
+                   "local_certificate_key_file": "K", "pass_phrase": "P"}),
+        ),
+        (
+            DeleteCertificate,
+            "delete_certificate",
+            json!({"name": "n", "type": "CA"}),
+        ),
+    ];
+    for (action, endpoint, request) in cases {
+        let sent = Arc::new(Mutex::new((String::new(), String::new())));
+        let seen = Arc::clone(&sent);
+        let app = Router::new().fallback(
+            move |method: Method, uri: Uri, headers: HeaderMap, body: String| async move {
+                if method == Method::POST {
+                    let content_type = headers["content-type"].to_str().expect("ascii");
+                    *seen.lock().expect("lock") = (content_type.to_owned(), body);
+                    return format!(r#"{{"{endpoint}_id":"job-9"}}"#);
+                }
+                if uri.path().ends_with("/job-9") {
+                    return r#"{"status":"SUCCESS","message":""}"#.to_owned();
+                }
+                empty_list().to_string()
+            },
+        );
+        let base_url = serve(app).await;
+        let before = if action == DeleteCertificate {
+            json!({"ca_certificates": empty_list(), "local_certificates": empty_list()})
+        } else {
+            empty_list()
+        };
+        let run = commit!(
+            endpoint,
+            SdcLicenseTransaction,
+            &base_url,
+            SdcPreparedLicenseWrite::new(action, "device-123".to_owned(), request.clone(), before)
+                .expect("prepared"),
+            |prepared| prepared
+        );
+        assert!(
+            matches!(
+                run.result,
+                Ok(CommitOutcome::Reconciled { succeeded: true, job_id: Some(ref id), .. })
+                    if id == "job-9"
+            ),
+            "{endpoint}: {:?}",
+            run.result
+        );
+        let (content_type, body) = sent.lock().expect("lock").clone();
+        if action == DeleteCertificate {
+            assert_eq!(content_type, "application/json");
+            continue;
+        }
+        assert!(
+            content_type.starts_with("multipart/form-data; boundary="),
+            "{endpoint}: {content_type}"
+        );
+        for (name, value) in request.as_object().expect("object") {
+            let value = value.as_str().expect("string");
+            let part = body
+                .split("\r\n--")
+                .find(|part| part.contains(&format!("name=\"{name}\"")))
+                .unwrap_or_else(|| panic!("{endpoint}: no part {name}: {body}"));
+            assert!(part.ends_with(&format!("\r\n\r\n{value}")), "{part}");
+        }
+    }
+}
+
+/// An install body that cannot be encoded as the spec's form is refused at plan
+/// time, before anything is sent.
+#[test]
+fn an_install_body_outside_the_spec_is_refused() {
+    use LicenseWriteOperation::{InstallCaCertificate, InstallLicense};
+    for (action, request) in [
+        (InstallLicense, json!({"license_key": "x"})),
+        (InstallLicense, json!({"license_file": 1})),
+        (InstallCaCertificate, json!({"ca_certificate": "C"})),
+    ] {
+        let result = SdcPreparedLicenseWrite::new(
+            action,
+            "device-123".to_owned(),
+            request.clone(),
+            empty_list(),
+        );
+        assert!(
+            matches!(result, Err(SdcError::InvalidInput(_))),
+            "{request}: {result:?}"
+        );
+    }
 }
 
 /// Errors raised before anything was sent must never read as "may have landed",

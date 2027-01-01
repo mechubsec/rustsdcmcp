@@ -4746,7 +4746,7 @@ mod tests {
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
                 "device-123".to_owned(),
-                json!({"license_key": "NEW-KEY"}),
+                json!({"license_file": "NEW-KEY"}),
                 &CancellationToken::new(),
             )
             .await
@@ -4818,7 +4818,7 @@ mod tests {
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
                 "device-123".to_owned(),
-                json!({"license_key": "NEW-KEY"}),
+                json!({"license_file": "NEW-KEY"}),
                 &CancellationToken::new(),
             )
             .await
@@ -4890,7 +4890,7 @@ mod tests {
                 "alice".to_owned(),
                 crate::LicenseWriteOperation::InstallLicense,
                 "device-123".to_owned(),
-                json!({"license_key": "NEW-KEY"}),
+                json!({"license_file": "NEW-KEY"}),
                 &cancellation,
             )
             .await

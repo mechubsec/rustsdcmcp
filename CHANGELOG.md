@@ -11,6 +11,16 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Fixed
+
+- License and certificate installs are now sent as `multipart/form-data`, as the
+  API spec requires. The install body takes only the spec's fields, all strings,
+  and file fields carry the file's text. A change set prepared earlier with other
+  fields is refused before anything is sent.
+- License and certificate installs and certificate deletes now read each
+  endpoint's own job ID and `SUCCESS` / `FAILURE` / `INPROGRESS` status. Since
+  `v1.1.0` they ended indeterminate.
+
 ### Changed
 
 - Dependency: junos-catalog v3.2.2 -> v3.4.0. The template path check now accepts

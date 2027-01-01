@@ -561,7 +561,12 @@ pub struct PrepareLicenseArgs {
     pub action: rustsdcmcp_core::LicenseWriteOperation,
     /// Target device UUID.
     pub device_uuid: String,
-    /// Request body (license key, certificate data, etc).
+    /// Request body; every value is a string, with files as their text content.
+    /// `install_license`: `license_file`, `secondary_license_file`.
+    /// `install_ca_certificate`: `ca_certificate`, `ca_profile_id`.
+    /// `install_local_certificate`: `certificate_id`, `local_certificate`,
+    /// `local_certificate_key_file`, `pass_phrase`.
+    /// `delete_certificate`: `name`, `type` (`CA` or `LOCAL`).
     pub body: Value,
 }
 
