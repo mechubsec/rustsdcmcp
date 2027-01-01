@@ -38,7 +38,7 @@ before you run it.
 | Service user and unit | `rustsdcmcp`, `rustsdcmcp.service` |
 | Config and secrets | `/etc/rustsdcmcp/sdc.json` (from `sdc.json.example`), SDC API token in `/etc/rustsdcmcp/credentials.env` (variable named by `credential_env`, `SDC_API_TOKEN` in the example), `/etc/rustsdcmcp/audit-hmac.key`, bearer store `/var/lib/rustsdcmcp/tokens.json` |
 | Platform | Linux. The LXC install needs Debian 13 (an unprivileged LXC is recommended) |
-| Maturity | Beta. Say so to the user up front |
+| Maturity | Stable. Only stable mechub servers should be pointed at production; see [the server list](https://github.com/mechubsec/mecmcp/blob/main/docs/reference.md#servers-built-on-mecmcp) |
 
 ## 1. Detect your environment
 
@@ -129,8 +129,8 @@ anything. Then read and report:
     The unit binds `127.0.0.1:30032`.
 - `packaging/systemd/rustsdcmcp.service`: the hardening flags, the bind
   address, and that it does not pass `--lab-mode`.
-- The README sections "Security commitments", "`--lab-mode`" and "Deployment
-  maturity", and [`docs/operations.md`](../docs/operations.md). Summarize them.
+- [`docs/reference.md`](../docs/reference.md), "Security design" and "What has
+  been tested", and [`docs/operations.md`](../docs/operations.md). Summarize them.
 - The token scope you intend to mint (see step 4).
 - That the binary is the one the release built: `BUILD-INFO` carries
   `binary_sha256`; compare it with `sha256sum bin/rustsdcmcp`.
@@ -163,7 +163,7 @@ Ask once, with a recommended default for each:
    name in `credential_env`). The credential never goes in the JSON, in chat,
    or on a command line.
 4. **Access.** Start with the README's exact 14-tool read-only grant (see
-   "Debian 13 LXC quick start"). A wildcard `--tools '*'` also grants no write
+   "How to use"). A wildcard `--tools '*'` also grants no write
    tool. Name write tools explicitly only if the user asks. Never enable
    `--lab-mode` against production.
 
@@ -196,8 +196,8 @@ pct push <vmid> "$tarball.sha256" "/tmp/$tarball.sha256"
 pct exec <vmid> -- bash -lc "cd /tmp && sha256sum -c $tarball.sha256 && tar xzf $tarball && ./${tarball%.tar.gz}/packaging/lxc/install.sh"
 ```
 
-Then create the config and credential file as in the README "Debian 13 LXC
-quick start" (`install -o root -g rustsdcmcp -m 0640 ... sdc.json`; an empty
+Then create the config and credential file as in the README "Configure and
+start" (`install -o root -g rustsdcmcp -m 0640 ... sdc.json`; an empty
 `credentials.env` at `0600` that the user fills in).
 
 **Docker.** Follow [`docs/HOW-TO-SETUP-DOCKER.md`](../docs/HOW-TO-SETUP-DOCKER.md)
@@ -210,8 +210,8 @@ the credential is `"SDC_API_TOKEN": "${SDC_API_TOKEN}"`, expanded from the
 client's environment. Check the flags with `rustsdcmcp --help` before
 registering.
 
-**Mint the read-only token (HTTP).** Use the exact grant from the README quick
-start. Redirect stdout to a `0600` file (`umask 077`) so the secret never
+**Mint the read-only token (HTTP).** Use the exact grant in the README "Configure
+and start". Redirect stdout to a `0600` file (`umask 077`) so the secret never
 enters your context, do not read that file, and tell the user its path. The
 user copies the secret into their client's secret store or an environment
 variable.
@@ -224,8 +224,7 @@ variable.
 ```
 
 Run as the service user and write to `/var/lib/rustsdcmcp/tokens.json`, the
-path the unit reads (the README example's `/etc/rustsdcmcp/tokens.json` is the
-legacy location). Then start the service:
+path the unit reads. Then start the service:
 
 ```sh
 pct exec <vmid> -- systemctl enable --now rustsdcmcp.service   # LXC, first start
