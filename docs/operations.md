@@ -429,6 +429,10 @@ There is no directly callable deploy tool.
    again in SDC before preparing another deploy to it.
    A change set prepared by an earlier version (its request names no target) is
    refused; prepare it again.
+   Every change set is bound to the `tenant` alias, `expected_tenant_id` and
+   endpoint it was prepared under. Changing any of them, or upgrading from a
+   version that did not bind the ID, means pending change sets are refused. Cancel
+   them (or let them expire) and prepare again.
 5. The server polls the selective-deploy job. It reports success only when the
    job is `COMPLETED` and every approved device has a completed result (a missing,
    failed, skipped or unapproved device is not success). A job on which every

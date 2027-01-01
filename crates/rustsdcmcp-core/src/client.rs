@@ -96,6 +96,7 @@ pub struct SdcClient {
     max_page_size: u32,
     list_page_budget_bytes: usize,
     shutdown: CancellationToken,
+    tenant_id: Arc<str>,
 }
 
 impl std::fmt::Debug for SdcClient {
@@ -113,6 +114,12 @@ impl std::fmt::Debug for SdcClient {
 }
 
 impl SdcClient {
+    /// The configured SDC Organization ID, which startup verifies against the
+    /// credential's tenant scope.
+    pub(crate) fn tenant_id(&self) -> &str {
+        &self.tenant_id
+    }
+
     /// Build a production HTTPS-only client from a separately resolved credential.
     ///
     /// The consuming binary must install a rustls crypto provider first.
@@ -154,6 +161,7 @@ impl SdcClient {
         http: reqwest::Client,
     ) -> Result<Self, SdcError> {
         Ok(Self {
+            tenant_id: config.expected_tenant_id.as_str().into(),
             http,
             base_url: config
                 .base_url()
@@ -225,6 +233,12 @@ impl SdcClient {
         .expect("test client");
         client.base_url = Url::parse(base_url).expect("test base url");
         client
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_tenant_id(mut self, tenant_id: &str) -> Self {
+        self.tenant_id = tenant_id.into();
+        self
     }
 
     /// Maximum page size allowed by this tenant configuration.

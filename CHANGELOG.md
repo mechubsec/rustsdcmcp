@@ -11,6 +11,14 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ## Unreleased
 
+### Changed
+
+- Change sets are now bound to `expected_tenant_id` as well as the `tenant`
+  alias and endpoint. One prepared for another Organization ID is refused at
+  approve and apply. This also applies once to every change set still pending
+  at upgrade: cancel it with `cancel_sdc_change_set` and prepare again (until
+  then, or until it expires, its owner cannot prepare another).
+
 ### Added
 
 - `cancel_sdc_change_set` withdraws a change set that has not been applied,
