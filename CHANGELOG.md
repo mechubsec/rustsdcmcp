@@ -13,6 +13,10 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- A firewall rule, NAT rule or NAT rule-group create with a `position` now
+  records the rule ordering at prepare, shows it in the plan, and is refused at
+  apply if the ordering changed. One prepared earlier without that record must
+  be prepared again.
 - License and certificate writes now read the device's whole list, not the first
   100, both at prepare and when rechecking for drift at apply.
   `delete_certificate` must name exactly one certificate of its `type`.

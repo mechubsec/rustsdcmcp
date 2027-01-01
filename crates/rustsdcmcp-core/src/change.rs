@@ -1891,6 +1891,15 @@ impl ChangeManager {
             }
         }
         let before = match (action, location.rule_uuid.as_deref()) {
+            (Create, None) if crate::rule_write::is_positioned(&request) => {
+                self.client
+                    .get_firewall_layout(
+                        &location.policy_uuid,
+                        location.scope.as_str(),
+                        cancellation,
+                    )
+                    .await?
+            }
             (Create, None) => Value::Null,
             (Create, Some(_)) => {
                 return Err(SdcError::InvalidInput(
@@ -2336,6 +2345,14 @@ impl ChangeManager {
         use NatWriteOperation::*;
 
         let before = match action {
+            CreateRule | CreateRuleGroup if crate::rule_write::is_positioned(&request) => {
+                let Some(ref pid) = policy_id else {
+                    return Err(SdcError::InvalidInput(
+                        "policy_id required for rule operations",
+                    ));
+                };
+                self.client.get_nat_layout(pid, cancellation).await?
+            }
             CreatePolicy | CreateRule | CreateRuleGroup => Value::Null,
             UpdatePolicy | DeletePolicy => {
                 let Some(ref pid) = policy_id else {
@@ -5426,7 +5443,7 @@ mod tests {
 
     #[tokio::test]
     async fn firewall_rule_create_in_a_group_lands_at_the_bound_position() {
-        let rule = Arc::new(std::sync::Mutex::new(Value::Null));
+        let rule = Arc::new(std::sync::Mutex::new(ordering(&[])));
         let (base_url, server, seen) = rule_server(rule).await;
         let (manager, _) = rule_manager(&base_url);
         let cancellation = CancellationToken::new();
@@ -5443,10 +5460,7 @@ mod tests {
             .await
             .expect("prepare");
         assert_eq!(prepared.prepared_change.request()["position"], 0);
-        assert!(
-            seen.lock().expect("log").is_empty(),
-            "prepare of a create must not touch SDC"
-        );
+        seen.lock().expect("log").clear();
 
         let applied = manager
             .apply_firewall_rule_write(
@@ -5461,7 +5475,8 @@ mod tests {
             .expect("apply");
         assert!(matches!(applied.outcome, CommitOutcome::Reconciled { .. }));
 
-        let log = seen.lock().expect("log");
+        let mut log = seen.lock().expect("log").clone();
+        log.retain(|(method, _, _)| method != "GET");
         assert_eq!(log.len(), 1, "{log:?}");
         assert_eq!(log[0].0, "POST");
         assert_eq!(
@@ -5470,6 +5485,111 @@ mod tests {
         );
         assert_eq!(log[0].2, json!({"name": "allow-web", "position": 0}));
         server.abort();
+    }
+
+    fn ordering(names: &[&str]) -> Value {
+        let items: Vec<Value> = names
+            .iter()
+            .enumerate()
+            .map(|(position, name)| json!({"name": name, "position": position}))
+            .collect();
+        json!({"items": items, "count": names.len()})
+    }
+
+    #[tokio::test]
+    async fn a_positioned_firewall_rule_create_refuses_a_moved_ordering() {
+        let layout = Arc::new(std::sync::Mutex::new(ordering(&["deny-a", "deny-b"])));
+        let (base_url, server, seen) = rule_server(layout.clone()).await;
+        let (manager, _) = rule_manager(&base_url);
+        let cancellation = CancellationToken::new();
+
+        let prepared = manager
+            .prepare_firewall_rule_write(
+                "alice".to_owned(),
+                crate::FirewallRuleWriteOperation::Create,
+                rule_location(None, None),
+                Some(1),
+                json!({"name": "allow-web"}),
+                &cancellation,
+            )
+            .await
+            .expect("prepare");
+        assert_eq!(
+            prepared.prepared_change.plan()["before"],
+            ordering(&["deny-a", "deny-b"])
+        );
+
+        *layout.lock().expect("layout") = ordering(&["inserted", "deny-a", "deny-b"]);
+        let error = manager
+            .apply_firewall_rule_write(
+                prepared.change_set.change_set_id.clone(),
+                "alice".to_owned(),
+                prepared.change_set.digest,
+                prepared.prepared_change.plan_digest().to_owned(),
+                &Attribution::stdio(),
+                &cancellation,
+            )
+            .await
+            .expect_err("a moved ordering must be refused");
+        assert!(error.to_string().contains("changed"), "{error}");
+        assert!(
+            seen.lock()
+                .expect("log")
+                .iter()
+                .all(|(method, _, _)| method == "GET")
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_positioned_nat_create_refuses_a_moved_ordering() {
+        for action in [
+            NatWriteOperation::CreateRule,
+            NatWriteOperation::CreateRuleGroup,
+        ] {
+            let layout = Arc::new(std::sync::Mutex::new(ordering(&["first", "second"])));
+            let (base_url, server, seen) = rule_server(layout.clone()).await;
+            let (manager, _) = rule_manager(&base_url);
+            let cancellation = CancellationToken::new();
+
+            let prepared = manager
+                .prepare_nat_write(
+                    "alice".to_owned(),
+                    action,
+                    Some("policy-1".to_owned()),
+                    None,
+                    None,
+                    json!({"name": "new", "position": 1}),
+                    &cancellation,
+                )
+                .await
+                .expect("prepare");
+            assert_eq!(
+                prepared.prepared_change.plan()["before"],
+                ordering(&["first", "second"])
+            );
+
+            *layout.lock().expect("layout") = ordering(&["inserted", "first", "second"]);
+            let error = manager
+                .apply_nat_write(
+                    prepared.change_set.change_set_id.clone(),
+                    "alice".to_owned(),
+                    prepared.change_set.digest,
+                    prepared.prepared_change.plan_digest().to_owned(),
+                    &Attribution::stdio(),
+                    &cancellation,
+                )
+                .await
+                .expect_err("a moved ordering must be refused");
+            assert!(error.to_string().contains("changed"), "{error}");
+            assert!(
+                seen.lock()
+                    .expect("log")
+                    .iter()
+                    .all(|(method, _, _)| method == "GET")
+            );
+            server.abort();
+        }
     }
 
     #[tokio::test]

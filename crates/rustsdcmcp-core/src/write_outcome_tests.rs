@@ -190,7 +190,7 @@ async fn commit_creates(base_url: &str) -> Vec<Run> {
                     group_uuid: None,
                     rule_uuid: None,
                 },
-                json!({"name": "r", "position": 0}),
+                json!({"name": "r"}),
                 Value::Null
             )
             .expect("prepared"),

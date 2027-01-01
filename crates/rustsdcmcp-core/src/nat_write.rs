@@ -39,8 +39,9 @@ pub struct SdcPreparedNatWrite {
 impl SdcPreparedNatWrite {
     /// Build a canonical, digest-bound NAT write.
     ///
-    /// `before` is the object's observed state for update and delete, and
-    /// `Value::Null` for create.
+    /// `before` is the object's observed state for update and delete, the
+    /// policy's ordering for a rule or group create with a `position`, and
+    /// `Value::Null` otherwise.
     ///
     /// # Errors
     ///
@@ -122,7 +123,7 @@ impl SdcPreparedNatWrite {
         &self.request
     }
 
-    /// Object state observed at prepare time, `Null` for create.
+    /// State observed at prepare time, `Null` for a create with no position.
     #[must_use]
     pub const fn before(&self) -> &Value {
         &self.before
@@ -168,7 +169,8 @@ impl SdcPreparedNatWrite {
             ));
         }
         let (has_body, has_before) = match self.action {
-            CreatePolicy | CreateRule | CreateRuleGroup => (true, false),
+            CreatePolicy => (true, false),
+            CreateRule | CreateRuleGroup => (true, crate::rule_write::is_positioned(&self.request)),
             UpdatePolicy | UpdateRule | UpdateRuleGroup => (true, true),
             DeletePolicy | DeleteRule => (false, true),
         };
@@ -306,7 +308,8 @@ impl SdcNatTransaction {
 
     /// Re-read the target and report whether it still matches its plan.
     ///
-    /// Create has no prior object, so it is vacuously unchanged.
+    /// A positioned rule or group create is compared against the policy's
+    /// ordering. Other creates have no prior state.
     async fn target_unchanged(&self, staged: &SdcPreparedNatWrite) -> Result<bool, SdcError> {
         use NatWriteOperation::*;
 
@@ -315,6 +318,18 @@ impl SdcNatTransaction {
         };
 
         match staged.action() {
+            CreateRule | CreateRuleGroup if !staged.before().is_null() => {
+                let Some(policy_id) = staged.policy_id() else {
+                    return Err(SdcError::InvalidInput(
+                        "policy_id required for rule operations",
+                    ));
+                };
+                let current = self
+                    .client
+                    .get_nat_layout(policy_id, &self.cancellation)
+                    .await?;
+                Ok(before_digest(&current)? == before_digest(staged.before())?)
+            }
             CreatePolicy | CreateRule | CreateRuleGroup => Ok(true),
             UpdatePolicy | DeletePolicy => {
                 let Some(policy_id) = staged.policy_id() else {
