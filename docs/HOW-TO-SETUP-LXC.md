@@ -94,7 +94,8 @@ embedded files is rejected at install.
 without it.
 
 ```bash
-pct create 614 local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
+VMID=CHANGE_ME   # any free VMID; later commands reuse it
+pct create "$VMID" local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
     --hostname sdcmcp-test \
     --cores 1 --memory 512 --swap 512 \
     --rootfs local-lvm:4 \
@@ -103,7 +104,7 @@ pct create 614 local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
     --onboot 0 --ostype debian \
     --tags "disposable;test;twoperson"
 
-pct start 614
+pct start "$VMID"
 ```
 
 512 MB and one core is enough. The tags matter: `disposable` is what marks a
@@ -115,8 +116,8 @@ For lab mode, use a second VMID, IP and hostname, and tag
 ## 4. Install
 
 ```bash
-pct push 614 dist/<commit>/rustsdcmcp_1.1.1.*_amd64.tar.gz /tmp/pkg.tar.gz
-pct exec 614 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rustsdcmcp_*/ && bash packaging/lxc/install.sh'
+pct push "$VMID" dist/<commit>/rustsdcmcp_1.1.1.*_amd64.tar.gz /tmp/pkg.tar.gz
+pct exec "$VMID" -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rustsdcmcp_*/ && bash packaging/lxc/install.sh'
 ```
 
 `install.sh` creates the `rustsdcmcp` service user, installs the binary and the
@@ -131,8 +132,8 @@ expected and true — mention it so nobody reads it as a fault.
 Place the configuration and credential files:
 
 ```bash
-pct push 614 sdc.json         /etc/rustsdcmcp/sdc.json
-pct push 614 credentials.env  /etc/rustsdcmcp/credentials.env
+pct push "$VMID" sdc.json         /etc/rustsdcmcp/sdc.json
+pct push "$VMID" credentials.env  /etc/rustsdcmcp/credentials.env
 ```
 
 Then fix ownership and modes. **Do this for every credential file at once.** The
@@ -154,7 +155,7 @@ exposure.
 Set the correct mode per file:
 
 ```bash
-pct exec 614 -- bash -lc '
+pct exec "$VMID" -- bash -lc '
     chown -R rustsdcmcp:rustsdcmcp /etc/rustsdcmcp
     chmod 0640 /etc/rustsdcmcp/sdc.json
     chmod 0600 /etc/rustsdcmcp/credentials.env
@@ -175,7 +176,7 @@ configuration goes in a drop-in, which keeps the shipped unit replaceable.
 `mkdir -p` it first:
 
 ```bash
-pct exec 614 -- mkdir -p /etc/systemd/system/rustsdcmcp.service.d
+pct exec "$VMID" -- mkdir -p /etc/systemd/system/rustsdcmcp.service.d
 ```
 
 `/etc/systemd/system/rustsdcmcp.service.d/override.conf`:
@@ -227,9 +228,9 @@ least one `--allowed-origin` to be present, or the service refuses to start.
 Then:
 
 ```bash
-pct exec 614 -- systemctl daemon-reload
-pct exec 614 -- systemctl enable rustsdcmcp.service
-pct exec 614 -- systemctl start rustsdcmcp.service
+pct exec "$VMID" -- systemctl daemon-reload
+pct exec "$VMID" -- systemctl enable rustsdcmcp.service
+pct exec "$VMID" -- systemctl start rustsdcmcp.service
 ```
 
 **Troubleshooting**:
@@ -256,7 +257,7 @@ pct exec 614 -- systemctl start rustsdcmcp.service
 ## 7. Mint a token
 
 ```bash
-pct exec 614 -- runuser -u rustsdcmcp -- /usr/local/bin/rustsdcmcp token add \
+pct exec "$VMID" -- runuser -u rustsdcmcp -- /usr/local/bin/rustsdcmcp token add \
     --tokens-file /var/lib/rustsdcmcp/tokens.json \
     --name my-client --devices 'production' --tools '*' \
     --device-mapping /etc/rustsdcmcp/sdc.json
@@ -277,15 +278,15 @@ Check the four things that actually matter:
 
 ```bash
 # 1. it is running the version you think
-pct exec 614 -- /usr/local/bin/rustsdcmcp --version
+pct exec "$VMID" -- /usr/local/bin/rustsdcmcp --version
 
 # 2. the seccomp posture comes from the SHIPPED unit, not a local patch
-pct exec 614 -- systemctl show rustsdcmcp.service -p SystemCallErrorNumber --value   # 1 (EPERM)
-pct exec 614 -- grep -l SystemCallErrorNumber /etc/systemd/system/rustsdcmcp.service
+pct exec "$VMID" -- systemctl show rustsdcmcp.service -p SystemCallErrorNumber --value   # 1 (EPERM)
+pct exec "$VMID" -- grep -l SystemCallErrorNumber /etc/systemd/system/rustsdcmcp.service
 
 # 3. the filter is actually installed, read from the kernel rather than systemd
-pid=$(pct exec 614 -- systemctl show -p MainPID --value rustsdcmcp.service)
-pct exec 614 -- grep -E '^Seccomp' /proc/$pid/status                                 # Seccomp: 2
+pid=$(pct exec "$VMID" -- systemctl show -p MainPID --value rustsdcmcp.service)
+pct exec "$VMID" -- grep -E '^Seccomp' /proc/$pid/status                                 # Seccomp: 2
 
 # 4. it is serving, and refusing unauthenticated callers
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://192.0.2.10:30032/mcp \
@@ -309,7 +310,7 @@ Test rigs here are stopped by default; started only when needed, stopped again a
 completion.
 
 ```bash
-pct shutdown 614
+pct shutdown "$VMID"
 ```
 
 Use `pct shutdown`, not `pct stop`. `shutdown` asks systemd inside the container
@@ -323,13 +324,13 @@ Back the credentials out **before** destroying anything. `pct mount` reads a
 stopped container's filesystem without starting it:
 
 ```bash
-pct mount 614
-mkdir -p /root/backup-614/etc /root/backup-614/var/lib /root/backup-614/systemd
-cp -a /var/lib/lxc/614/rootfs/etc/rustsdcmcp        /root/backup-614/etc/
-cp -a /var/lib/lxc/614/rootfs/var/lib/rustsdcmcp    /root/backup-614/var/lib/
-cp -a /var/lib/lxc/614/rootfs/etc/systemd/system/rustsdcmcp.service.d /root/backup-614/systemd/
-pct config 614 > /root/backup-614/pct-config.txt
-pct unmount 614
+pct mount "$VMID"
+mkdir -p /root/backup-$VMID/etc /root/backup-$VMID/var/lib /root/backup-$VMID/systemd
+cp -a /var/lib/lxc/$VMID/rootfs/etc/rustsdcmcp        /root/backup-$VMID/etc/
+cp -a /var/lib/lxc/$VMID/rootfs/var/lib/rustsdcmcp    /root/backup-$VMID/var/lib/
+cp -a /var/lib/lxc/$VMID/rootfs/etc/systemd/system/rustsdcmcp.service.d /root/backup-$VMID/systemd/
+pct config "$VMID" > /root/backup-$VMID/pct-config.txt
+pct unmount "$VMID"
 ```
 
 `pct-config.txt` is worth keeping: it is the network, resources and tags you will
@@ -351,15 +352,17 @@ Run this on the Proxmox host after the rebuilt rig's install and step 6 override
 are in place:
 
 ```bash
+: "${VMID:?set VMID to the container id}"
+
 # Which store was live? The active (uncommented) --tokens-file in the backed-up
 # drop-in names it. Pre-#92 units and overrides that do not restate ExecStart name
 # none, so fall back to whichever backed-up store actually holds tokens.
-live=$(grep -hv '^[[:space:]]*#' /root/backup-614/systemd/rustsdcmcp.service.d/*.conf 2>/dev/null \
+live=$(grep -hv '^[[:space:]]*#' /root/backup-$VMID/systemd/rustsdcmcp.service.d/*.conf 2>/dev/null \
     | grep -o -- '--tokens-file [^ \\]*' | tail -1 | awk '{print $2}')
 if [[ -z "$live" ]]; then
     for cand in /var/lib/rustsdcmcp/tokens.json /etc/rustsdcmcp/tokens.json; do
         if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("tokens") else 1)' \
-            "/root/backup-614$cand" 2>/dev/null; then
+            "/root/backup-$VMID$cand" 2>/dev/null; then
             live=$cand
             break
         fi
@@ -370,16 +373,16 @@ echo "restoring the live store: ${live:-NONE, so no backed-up store holds tokens
 # Restore only if a live store was found. pct push and pct exec need the guest running.
 if [[ -n "$live" ]]; then
     inv=
-    pct start 614
-    pct push 614 "/root/backup-614$live" /var/lib/rustsdcmcp/tokens.json \
+    pct start "$VMID"
+    pct push "$VMID" "/root/backup-$VMID$live" /var/lib/rustsdcmcp/tokens.json \
         --user rustsdcmcp --group rustsdcmcp --perms 0600 &&
-        pct exec 614 -- systemctl restart rustsdcmcp &&   # restart, not reload
-        inv=$(pct exec 614 -- systemctl show -p InvocationID --value rustsdcmcp)
+        pct exec "$VMID" -- systemctl restart rustsdcmcp &&   # restart, not reload
+        inv=$(pct exec "$VMID" -- systemctl show -p InvocationID --value rustsdcmcp)
     # The unit is Type=simple and verifies the tenant before loading tokens, so
     # poll for the load record of THIS invocation, and fail loudly on timeout.
     loaded=
     for _ in $(seq 1 30); do
-        if loaded=$(pct exec 614 -- journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat \
+        if loaded=$(pct exec "$VMID" -- journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat \
                 | grep -m1 'token store loaded'); then
             echo "$loaded"
             break

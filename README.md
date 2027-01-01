@@ -87,10 +87,10 @@ tools=get_sdc_tenant_scope,list_sdc_devices,get_sdc_device,list_sdc_firewall_pol
 systemctl enable --now rustsdcmcp.service
 ```
 
-The server checks the credential against your tenant before it serves, and listens only on `127.0.0.1:30032`. From another machine, use an SSH tunnel:
+The server checks the credential against your tenant before it serves, and listens only on `127.0.0.1:30032`. From another machine, use an SSH tunnel through a forwarding-only account, which you [create once](docs/operations.md#tunnel-account):
 
 ```bash
-ssh -N -L 30032:127.0.0.1:30032 root@your-deployment-host
+ssh -N -i ~/.ssh/rustsdcmcp-tunnel -L 30032:127.0.0.1:30032 rustsdcmcp-tunnel@your-deployment-host
 ```
 
 Point your MCP client at it, with the token in the `SDC_MCP_TOKEN` environment variable. For Claude Code, in `.mcp.json`:

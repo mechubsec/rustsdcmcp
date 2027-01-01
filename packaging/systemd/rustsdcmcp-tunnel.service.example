@@ -17,6 +17,10 @@
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now rustsdcmcp-tunnel.service
 #
+# The server needs the forwarding-only `rustsdcmcp-tunnel` account and this
+# workstation needs its key, ~/.ssh/rustsdcmcp-tunnel. Set both up first; see
+# "Tunnel account" in docs/operations.md.
+#
 # Then point the MCP client at http://127.0.0.1:30032/mcp.
 
 [Unit]
@@ -140,14 +144,14 @@ ExecStart=/usr/bin/ssh -N -T \
     -o GatewayPorts=no \
     -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile=%h/.ssh/known_hosts \
-    -o IdentityFile=%h/.ssh/id_ed25519 \
+    -o IdentityFile=%h/.ssh/rustsdcmcp-tunnel \
     -o IdentitiesOnly=yes \
     -o ConnectionAttempts=1 \
     -o ConnectTimeout=30 \
     -o ServerAliveInterval=30 \
     -o ServerAliveCountMax=3 \
     -L 127.0.0.1:30032:127.0.0.1:30032 \
-    root@@DEPLOYMENT_HOST@
+    rustsdcmcp-tunnel@@DEPLOYMENT_HOST@
 
 Restart=on-failure
 RestartSec=30s

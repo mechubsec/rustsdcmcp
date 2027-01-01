@@ -40,7 +40,7 @@ rmcp handler helpers currently consumed by `rustsdcmcp`.
   compatibility layer.
 - Track every reusable compatibility function, method, and type in mecmcp.
 - Produce an amd64 Debian 13 lab package following mecmcp packaging standards.
-- Deploy the exact package to VMID 606 on `pve-a`.
+- Deploy the exact package to VMID <test-ct> on `pve-a`.
 - Validate authentication, authorization, audit behavior, and read-only SDC API
   access without making an SDC policy change.
 
@@ -232,8 +232,8 @@ and no release tag is created.
 
 ## LXC Design
 
-VMID 602 is already assigned cluster-wide to the running `unrelated-service`
-LXC on `pve-b`. It must not be modified. The user selected VMID 606 on `pve-a`
+VMID <other-ct> is already assigned cluster-wide to the running `unrelated-service`
+LXC on `pve-b`. It must not be modified. The user selected VMID <test-ct> on `pve-a`
 instead.
 
 The deployment target is:
@@ -241,8 +241,8 @@ The deployment target is:
 | Setting | Value |
 | --- | --- |
 | Proxmox node | `pve-a` |
-| VMID | `606` |
-| Hostname | `rustsdcmcp-606` |
+| VMID | `<test-ct>` |
+| Hostname | `rustsdcmcp-<test-ct>` |
 | DNS name | `rustsdcmcp.example.net` |
 | Address | `203.0.113.11/24` |
 | Gateway | `203.0.113.1` |
@@ -257,7 +257,7 @@ The deployment target is:
 | Proxmox firewall | Enabled |
 | Start on boot | Enabled |
 
-VMID 606, the address, and the DNS name will be checked again immediately
+VMID <test-ct>, the address, and the DNS name will be checked again immediately
 before creation. The static address is outside the DHCP pool. After the LXC MAC
 is known, UniFi will receive the reservation and exact DNS record
 `rustsdcmcp.example.net`.

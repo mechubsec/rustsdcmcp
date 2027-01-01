@@ -1,6 +1,6 @@
-# VMID 606 Lab Deployment
+# Lab Deployment
 
-> **Historical record — this deployment no longer exists.** LXC 606 was
+> **Historical record — this deployment no longer exists.** LXC <test-ct> was
 > destroyed during the 2026-08-12 VMID renumber, and the DNS name recorded
 > below stopped resolving with it. Nothing here describes current state; it is
 > kept as the record of what was deployed on 2026-07-29. For how to reach a
@@ -34,8 +34,8 @@
 ## Infrastructure
 
 - Proxmox node: `pve-a`
-- LXC VMID: `606`
-- Hostname: `rustsdcmcp-606`
+- LXC VMID: `<test-ct>`
+- Hostname: `rustsdcmcp-<test-ct>`
 - Operating system: Debian GNU/Linux 13
 - Address: `203.0.113.11/24`
 - Gateway: `203.0.113.1`
@@ -45,7 +45,7 @@
 - Isolation: unprivileged LXC with `nesting=1`, Proxmox interface firewall
   enabled, and start-on-boot enabled
 
-VMID 602 was not modified. It remained the running `unrelated-service`
+VMID <other-ct> was not modified. It remained the running `unrelated-service`
 container on `pve-b` throughout this deployment.
 
 ## Service and security acceptance

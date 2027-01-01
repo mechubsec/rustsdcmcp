@@ -111,7 +111,7 @@ published here; each operator supplies their own.
 | [`../guides/agent-install.md`](../guides/agent-install.md) | Install steps written for an AI agent |
 | [`sdc-api/`](sdc-api/README.md) | The vendored OpenAPI export, observed response shapes and [open questions](sdc-api/README.md#still-unverified) |
 | [`security-event-logs.md`](security-event-logs.md) | Why there is no security-log tool |
-| [`lab-deployment-606.md`](lab-deployment-606.md) | Acceptance record of the first lab deployment |
+| [`lab-deployment.md`](lab-deployment.md) | Acceptance record of the first lab deployment |
 | [`../ROADMAP.md`](../ROADMAP.md) | Planned coverage and what is blocked upstream |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Building and testing |
 | [`../SECURITY.md`](../SECURITY.md) | Reporting a vulnerability |

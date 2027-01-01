@@ -203,6 +203,6 @@ is updated whenever the surface changes, and the token re-mint consequence is
 called out in release notes whenever it does — a scoped token minted against an
 earlier surface silently cannot see new tools.
 
-Live verification uses `lab-vsrx` (VMID 907, pve-a, tagged `ci`), which is the SDC
+Live verification uses `lab-vsrx` (VMID <ci-vm>, pve-a, tagged `ci`), which is the SDC
 test device and is meant to be used. Deploy order for anything reaching a
-container is 606 first, then 951.
+container is <test-ct> first, then <prod-ct>.

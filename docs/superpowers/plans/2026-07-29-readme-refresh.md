@@ -32,7 +32,7 @@
 **Files:**
 - Modify: `README.md`
 - Reference: `docs/operations.md`
-- Reference: `docs/lab-deployment-606.md`
+- Reference: `docs/lab-deployment.md`
 - Reference: `docs/mecmcp-compatibility.md`
 - Reference: `examples/sdc.example.json`
 
@@ -169,7 +169,7 @@ mode `0600`. Complete the service and access flow:
 sudo systemctl enable --now rustsdcmcp.service
 sudo systemctl --no-pager --full status rustsdcmcp.service
 sudo ss -ltnp 'sport = :30032'
-ssh -N -L 30032:127.0.0.1:30032 root@rustsdcmcp.example.net
+ssh -N -L 30032:127.0.0.1:30032 rustsdcmcp-tunnel@rustsdcmcp.example.net
 ```
 
 State that the expected listener is only `127.0.0.1:30032`, and the local MCP
@@ -191,10 +191,10 @@ Retain or rewrite the security commitments so the README explicitly covers:
 - no direct deploy tool and no unauthenticated writes.
 ```
 
-Add a completed-work summary with VMID 606 on `pve-a`, Debian 13, DNS
+Add a completed-work summary with VMID <test-ct> on `pve-a`, Debian 13, DNS
 `rustsdcmcp.example.net`, the loopback-only endpoint, the private prerelease and
 SBOM, and the qualified live read-only results. Link the detailed acceptance
-record at `docs/lab-deployment-606.md`. Do not copy the tenant ID, API key,
+record at `docs/lab-deployment.md`. Do not copy the tenant ID, API key,
 bearer token, HMAC key, or runtime state.
 
 Add this ordered roadmap:

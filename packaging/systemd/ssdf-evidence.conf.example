@@ -15,7 +15,7 @@
 # evidence-ledger.ndjson. Both files are managed automatically.
 
 [Service]
-Environment=SSDF_SERVER_ID=rustsdcmcp-951
+Environment=SSDF_SERVER_ID=rustsdcmcp-example
 Environment=SSDF_ENDPOINT=https://203.0.113.151:8443/api/evidence/ingest
 Environment=SSDF_CA_FILE=/etc/rustsdcmcp/ssdf-ca.pem
 ExecStart=
