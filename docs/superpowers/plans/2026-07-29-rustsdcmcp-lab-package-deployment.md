@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the invalid mecmcp dependency with a fully traceable temporary compatibility layer, produce a verified lab-only Debian artifact, and deploy it read-only to VMID 606 on `pve2`.
+**Goal:** Replace the invalid mecmcp dependency with a fully traceable temporary compatibility layer, produce a verified lab-only Debian artifact, and deploy it read-only to VMID 606 on `pve-a`.
 
 **Architecture:** SDC-specific API behavior remains in `rustsdcmcp`. Missing vendor-neutral handler and HTTP composition APIs are implemented in small internal compatibility modules, with one dedicated mecmcp issue and source marker per temporary symbol. The verified package is installed into a hardened, loopback-only Debian 13 LXC; the SDC credential and MCP client token remain outside Git and package artifacts.
 
@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- Work only in `/home/mharman/Projects/rustsdcmcp/.worktrees/lab-release-deployment-design`; keep the main checkout untouched.
+- Work only in `/home/opuser/Projects/rustsdcmcp/.worktrees/lab-release-deployment-design`; keep the main checkout untouched.
 - Rename the branch to `feat/lab-package-deploy` before the first implementation commit.
 - Do not modify mecmcp code, documentation, branches, or pull requests. Only create issues in `mechubsec/mecmcp`.
 - Every temporary function, method, and reusable type gets one unique dedicated mecmcp issue. Two symbols may not share an issue.
@@ -21,9 +21,9 @@
 - No public tag, GitHub release, or release image is allowed while compatibility code exists.
 - The lab artifact is amd64, lab-only, source-commit-addressed, checksummed, and contains a CycloneDX SBOM.
 - Secrets must never appear in Git, archives, command output, logs, issue bodies, PR bodies, or chat.
-- Source credential: `/home/mharman/.config/rustsdcmcp/credentials.env`, directory mode `0700`, file mode `0600`.
-- Deployment target: node `pve2`, VMID `606`, hostname `rustsdcmcp-606`, IP `192.168.1.211/24`, gateway `192.168.1.1`, DNS `rustsdcmcp.mechub.org`.
-- Never touch VMID `602`; it is the running `journal-collector` LXC on `pve3`.
+- Source credential: `/home/opuser/.config/rustsdcmcp/credentials.env`, directory mode `0700`, file mode `0600`.
+- Deployment target: node `pve-a`, VMID `606`, hostname `rustsdcmcp-606`, IP `203.0.113.211/24`, gateway `203.0.113.1`, DNS `rustsdcmcp.example.net`.
+- Never touch VMID `602`; it is the running `unrelated-service` LXC on `pve-b`.
 - LXC: Debian 13, unprivileged, `nesting=1`, one core, 512 MiB RAM, 512 MiB swap, 4 GiB `local-lvm`, firewall and on-boot enabled.
 - MCP binds only to `127.0.0.1:30032`.
 - The initial MCP token contains only the 14 read tools. Never call prepare, approve, apply, preview submission, or deploy submission.
@@ -1183,7 +1183,7 @@ Document:
 - Read-only initial token.
 - Persistent journald and the lab exception for remote forwarding.
 - Explicit public `v0.1.0` blocker.
-- Exact DNS name `rustsdcmcp.mechub.org`.
+- Exact DNS name `rustsdcmcp.example.net`.
 
 - [ ] **Step 4: Run local gates**
 
@@ -1266,7 +1266,7 @@ The PR body must state:
 - 59 dedicated mecmcp issue links in the ledger.
 - Public release blocked until one coherent upstream release replaces compatibility code.
 - No SDC mutation was tested.
-- Planned target VMID 606 on `pve2`.
+- Planned target VMID 606 on `pve-a`.
 
 - [ ] **Step 4: Wait for every required check**
 
@@ -1295,19 +1295,19 @@ Verify there is no new tag or GitHub release. This task ends with a draft PR and
 
 ---
 
-### Task 8: Provision VMID 606 on pve2 and Register DNS
+### Task 8: Provision VMID 606 on pve-a and Register DNS
 
 **Files:**
 - External state: Proxmox VMID 606 and UniFi reservation/DNS.
 
 **Interfaces:**
 - Consumes: approved infrastructure values and CI artifact metadata.
-- Produces: running Debian 13 LXC at `192.168.1.211`, DNS `rustsdcmcp.mechub.org`.
+- Produces: running Debian 13 LXC at `203.0.113.211`, DNS `rustsdcmcp.example.net`.
 
 - [ ] **Step 1: Perform the cluster-wide hard stop preflight**
 
 ```bash
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   'pvesh get /cluster/resources --type vm --output-format json' \
   | jq -e 'all(.[]; .vmid != 606)' >/dev/null
 ```
@@ -1318,25 +1318,25 @@ Expected: exit zero. Any row for 606 stops all infrastructure work.
 
 Verify all of:
 
-- No Proxmox config contains `192.168.1.211`.
+- No Proxmox config contains `203.0.113.211`.
 - UniFi has no client, device, or reservation for the address.
 - `ip neigh` has no entry.
 - Two pings receive no response.
-- `rustsdcmcp.mechub.org` does not resolve.
+- `rustsdcmcp.example.net` does not resolve.
 
 Any positive result stops before creation.
 
 - [ ] **Step 3: Stage the SSH public key**
 
 ```bash
-scp -p /home/mharman/.ssh/id_ed25519.pub \
-  root@192.168.1.202:/root/rustsdcmcp-lab.pub
+scp -p /home/opuser/.ssh/id_ed25519.pub \
+  root@203.0.113.202:/root/rustsdcmcp-lab.pub
 ```
 
-- [ ] **Step 4: Create VMID 606 on pve2**
+- [ ] **Step 4: Create VMID 606 on pve-a**
 
 ```bash
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   pct create 606 \
   local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
   --hostname rustsdcmcp-606 \
@@ -1348,7 +1348,7 @@ ssh root@192.168.1.202 \
   --unprivileged 1 \
   --features nesting=1 \
   --onboot 1 \
-  --net0 name=eth0,bridge=vmbr0,firewall=1,gw=192.168.1.1,ip=192.168.1.211/24,type=veth \
+  --net0 name=eth0,bridge=vmbr0,firewall=1,gw=203.0.113.1,ip=203.0.113.211/24,type=veth \
   --ssh-public-keys /root/rustsdcmcp-lab.pub
 ```
 
@@ -1365,12 +1365,12 @@ test "${#build_infos[@]}" -eq 1
 artifact_commit="$(tar -xOf "$archive_path" "${build_infos[0]}" \
   | sed -n 's/^git_commit=//p')"
 test "$artifact_commit" = "$source_commit"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct set 606 --description 'rustsdcmcp lab-only build $artifact_commit; Debian 13; no public release'"
-ssh root@192.168.1.202 'pct start 606'
-ssh root@192.168.1.202 'pct config 606'
-ssh root@192.168.1.202 'pct exec 606 -- systemctl is-system-running --wait'
-ssh root@192.168.1.202 'rm -f /root/rustsdcmcp-lab.pub'
+ssh root@203.0.113.202 'pct start 606'
+ssh root@203.0.113.202 'pct config 606'
+ssh root@203.0.113.202 'pct exec 606 -- systemctl is-system-running --wait'
+ssh root@203.0.113.202 'rm -f /root/rustsdcmcp-lab.pub'
 ```
 
 - [ ] **Step 5: Register the generated MAC and DNS in UniFi**
@@ -1378,7 +1378,7 @@ ssh root@192.168.1.202 'rm -f /root/rustsdcmcp-lab.pub'
 Read and validate the MAC:
 
 ```bash
-lxc_mac="$(ssh root@192.168.1.202 'pct config 606' \
+lxc_mac="$(ssh root@203.0.113.202 'pct config 606' \
   | sed -n 's/^net0:.*hwaddr=\\([^,]*\\).*/\\1/p')"
 printf '%s\n' "$lxc_mac" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'
 ```
@@ -1388,11 +1388,11 @@ validated value of `lxc_mac` as `mac` and these exact remaining fields:
 
 ```json
 {
-  "site_id": "88f7af54-98f8-306a-a1c7-c9349722b1f6",
-  "network_id": "68ed376d6b07201bd54246de",
-  "fixed_ip": "192.168.1.211",
+  "site_id": "00000000-0000-0000-0000-000000000000",
+  "network_id": "000000000000000000000000",
+  "fixed_ip": "203.0.113.211",
   "name": "rustsdcmcp",
-  "local_dns_record": "rustsdcmcp.mechub.org",
+  "local_dns_record": "rustsdcmcp.example.net",
   "local_dns_record_enabled": true,
   "dry_run": false,
   "confirm": true
@@ -1402,14 +1402,14 @@ validated value of `lxc_mac` as `mac` and these exact remaining fields:
 Verify the reservation by MAC and:
 
 ```bash
-getent ahostsv4 rustsdcmcp.mechub.org
+getent ahostsv4 rustsdcmcp.example.net
 ```
 
-Expected: only `192.168.1.211`.
+Expected: only `203.0.113.211`.
 
 - [ ] **Step 6: Verify container configuration**
 
-Assert from `pct config 606`: pve2 placement, hostname, resources, `local-lvm:4`, unprivileged, `nesting=1`, firewall, static IP, gateway, and onboot.
+Assert from `pct config 606`: pve-a placement, hostname, resources, `local-lvm:4`, unprivileged, `nesting=1`, firewall, static IP, gateway, and onboot.
 
 ---
 
@@ -1417,7 +1417,7 @@ Assert from `pct config 606`: pve2 placement, hostname, resources, `local-lvm:4`
 
 **Files:**
 - External LXC paths under `/usr/local/bin`, `/etc/rustsdcmcp`, and `/var/lib/rustsdcmcp`.
-- Local secret output: `/home/mharman/.config/rustsdcmcp/mcp-token`.
+- Local secret output: `/home/opuser/.config/rustsdcmcp/mcp-token`.
 
 **Interfaces:**
 - Consumes: CI archive/checksum and protected SDC credential.
@@ -1435,16 +1435,16 @@ checksum_path="${archive_path}.sha256"
 test -f "$checksum_path"
 archive_name="$(basename "$archive_path")"
 checksum_name="$(basename "$checksum_path")"
-scp -p "$archive_path" "$checksum_path" root@192.168.1.202:/root/
-ssh root@192.168.1.202 \
+scp -p "$archive_path" "$checksum_path" root@203.0.113.202:/root/
+ssh root@203.0.113.202 \
   "pct push 606 /root/$archive_name /root/$archive_name \
    --perms 0600 --user root --group root"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct push 606 /root/$checksum_name /root/$checksum_name \
    --perms 0600 --user root --group root"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct exec 606 -- bash -lc 'cd /root && sha256sum -c $checksum_name'"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "rm -f /root/$archive_name /root/$checksum_name"
 ```
 
@@ -1461,11 +1461,11 @@ archive_path="${archives[0]}"
 archive_name="$(basename "$archive_path")"
 package_root="$(tar -tzf "$archive_path" | sed -n '1s#/.*##p')"
 test -n "$package_root"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct exec 606 -- tar -xzf /root/$archive_name -C /root"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct exec 606 -- /root/$package_root/packaging/lxc/install.sh"
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct exec 606 -- /root/$package_root/packaging/lxc/install.sh"
 ```
 
@@ -1475,12 +1475,12 @@ preserves tokens, HMAC key, state, and unit.
 - [ ] **Step 3: Transfer the credential without displaying it**
 
 ```bash
-scp -p /home/mharman/.config/rustsdcmcp/credentials.env \
-  root@192.168.1.202:/root/rustsdcmcp-606.credentials.env
-ssh root@192.168.1.202 \
+scp -p /home/opuser/.config/rustsdcmcp/credentials.env \
+  root@203.0.113.202:/root/rustsdcmcp-606.credentials.env
+ssh root@203.0.113.202 \
   'pct push 606 /root/rustsdcmcp-606.credentials.env \
    /etc/rustsdcmcp/credentials.env --perms 0600 --user root --group root'
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   'rm -f /root/rustsdcmcp-606.credentials.env'
 ```
 
@@ -1492,7 +1492,7 @@ Inside VMID 606, use a mode-`0600` temporary header file so the API key is
 absent from the curl command line:
 
 ```bash
-ssh root@192.168.1.202 'pct exec 606 -- bash -s' <<'REMOTE'
+ssh root@203.0.113.202 'pct exec 606 -- bash -s' <<'REMOTE'
 set -euo pipefail
 set +x
 umask 077
@@ -1536,7 +1536,7 @@ recorded in config but not printed in the handoff.
 Create the local output file first:
 
 ```bash
-install -m 0600 /dev/null /home/mharman/.config/rustsdcmcp/mcp-token
+install -m 0600 /dev/null /home/opuser/.config/rustsdcmcp/mcp-token
 ```
 
 Run the token command as root and redirect stdout directly to that file. mecmcp
@@ -1545,7 +1545,7 @@ the same-directory write while preserving the existing `rustsdcmcp`-owned `0600`
 destination:
 
 ```bash
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   'pct exec 606 -- /usr/local/bin/rustsdcmcp token add \
    --tokens-file /etc/rustsdcmcp/tokens.json \
    --device-mapping /etc/rustsdcmcp/sdc.json \
@@ -1553,8 +1553,8 @@ ssh root@192.168.1.202 \
    --devices production \
    --tools get_sdc_tenant_scope,list_sdc_devices,get_sdc_device,list_sdc_firewall_policies,get_sdc_firewall_policy,list_sdc_nat_policies,get_sdc_nat_policy,list_sdc_resources,get_sdc_resource,get_sdc_preview_status,get_sdc_deploy_status,get_sdc_preview_device_result,get_sdc_deploy_device_result,get_sdc_change_set \
    --actor-type human' \
-  > /home/mharman/.config/rustsdcmcp/mcp-token
-chmod 0600 /home/mharman/.config/rustsdcmcp/mcp-token
+  > /home/opuser/.config/rustsdcmcp/mcp-token
+chmod 0600 /home/opuser/.config/rustsdcmcp/mcp-token
 ```
 
 Do not use wildcard tools and do not display the file.
@@ -1587,7 +1587,7 @@ Expected:
 Restart journald after installing the drop-in. Then:
 
 ```bash
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   'pct exec 606 -- systemctl enable --now rustsdcmcp.service'
 ```
 
@@ -1598,10 +1598,10 @@ Expected: active and enabled.
 Check:
 
 ```bash
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   'pct exec 606 -- systemctl show rustsdcmcp.service \
    -p User -p Group -p MainPID -p ExecMainStatus'
-ssh root@192.168.1.202 \
+ssh root@203.0.113.202 \
   "pct exec 606 -- ss -lntp 'sport = :30032'"
 ```
 
@@ -1610,7 +1610,7 @@ Expected: user/group `rustsdcmcp`, status zero, only `127.0.0.1:30032`.
 From the LAN:
 
 ```bash
-nc -zvw2 rustsdcmcp.mechub.org 30032
+nc -zvw2 rustsdcmcp.example.net 30032
 ```
 
 Expected: connection fails.
@@ -1620,7 +1620,7 @@ Expected: connection fails.
 Use local port `39032`:
 
 ```bash
-ssh -N -L 39032:127.0.0.1:30032 root@rustsdcmcp.mechub.org
+ssh -N -L 39032:127.0.0.1:30032 root@rustsdcmcp.example.net
 ```
 
 Keep its PID for cleanup. Endpoint: `http://127.0.0.1:39032/mcp`.
@@ -1694,8 +1694,8 @@ Record:
 - Archive filename and SHA-256.
 - `mecmcp_ref=changeset-v0.3.6`.
 - 59 issue-linked compatibility symbols.
-- Node `pve2`, VMID `606`, hostname `rustsdcmcp-606`.
-- IP `192.168.1.211`, DNS `rustsdcmcp.mechub.org`.
+- Node `pve-a`, VMID `606`, hostname `rustsdcmcp-606`.
+- IP `203.0.113.211`, DNS `rustsdcmcp.example.net`.
 - Debian version and LXC resources.
 - Service user, loopback port, hardening result.
 - Sanitized MCP/auth/read/audit/restart results.
@@ -1721,12 +1721,12 @@ Add the sanitized acceptance summary and deployed artifact commit/checksum. Leav
 
 Confirm:
 
-- VMID 606 remains running on `pve2`.
-- DNS resolves only to `192.168.1.211`.
+- VMID 606 remains running on `pve-a`.
+- DNS resolves only to `203.0.113.211`.
 - Service is active and loopback-only.
 - Draft PR is open.
 - No public rustsdcmcp release or tag was created.
-- VMID 602 remains unchanged on `pve3`.
+- VMID 602 remains unchanged on `pve-b`.
 
 ## Appendix A: Exact 59-Symbol Upstream Issue Inventory
 

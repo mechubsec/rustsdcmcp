@@ -33,7 +33,7 @@
 
 ## Infrastructure
 
-- Proxmox node: `pve2`
+- Proxmox node: `pve-a`
 - LXC VMID: `606`
 - Hostname: `rustsdcmcp-606`
 - Operating system: Debian GNU/Linux 13
@@ -45,8 +45,8 @@
 - Isolation: unprivileged LXC with `nesting=1`, Proxmox interface firewall
   enabled, and start-on-boot enabled
 
-VMID 602 was not modified. It remained the running `journal-collector`
-container on `pve3` throughout this deployment.
+VMID 602 was not modified. It remained the running `unrelated-service`
+container on `pve-b` throughout this deployment.
 
 ## Service and security acceptance
 

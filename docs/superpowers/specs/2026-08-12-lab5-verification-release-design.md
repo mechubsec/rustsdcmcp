@@ -25,14 +25,14 @@ Verified during design, not assumed.
 ### The tenant is live and has one device
 
 `GET /api/v2/tenant/tenant-id` returns `200` with tenant
-`ae291b9e-c7a1-4db8-ba69-515b077cfda7`. `GET /api/v1/devices` returns one
+`00000000-0000-0000-0000-000000000000`. `GET /api/v1/devices` returns one
 device:
 
 | Field | Value |
 |---|---|
-| `name` | `srx17861259151621` |
-| `system_info.host_name` | `vsrx-ci` |
-| `os_version` | `24.4R1.9` (`vSRX`, `STANDALONE`) |
+| `name` | `srx00000000000000` |
+| `system_info.host_name` | `lab-vsrx` |
+| `os_version` | `<junos-version>` (`vSRX`, `STANDALONE`) |
 | `management_state` | `MANAGED` |
 | `login_connection_state` | `DOWN` |
 | `combined_state` | `DOWN` |
@@ -42,7 +42,7 @@ device:
 
 This corrects a standing note claiming the tenant had no onboarded devices.
 
-### `vsrx-ci` is down for a device-side reason
+### `lab-vsrx` is down for a device-side reason
 
 `system services outbound-ssh` is configured correctly — client
 `EMS-srx.sdcloud.juniperclouds.net`, `device-id` matching the SDC uuid exactly,
@@ -51,7 +51,7 @@ This corrects a standing note claiming the tenant had no onboarded devices.
 route**. The device cannot reach SDC, and the log contains zero outbound-ssh
 attempts.
 
-### `vsrx-ci` is squatting on the LAN gateway address
+### `lab-vsrx` is squatting on the LAN gateway address
 
 `interfaces ge-0/0/0 unit 0 family inet` carries two addresses:
 
@@ -61,7 +61,7 @@ address 203.0.113.1/24;      <- the real LAN default gateway
 ```
 
 Added `2026-08-11 22:13 by netconf`. The real gateway currently wins the ARP
-cache (`0e:ea:14:27:fb:2c`, against the vSRX's `bc:24:11:82:4f:de`), so this is
+cache (`00:00:5e:00:53:01`, against the vSRX's `00:00:5e:00:53:02`), so this is
 latent rather than actively breaking the network — but it is a duplicate-IP
 conflict on the home gateway and resolves on whichever host answers first.
 
@@ -132,7 +132,7 @@ mecmcp#267 and does not block adoption.
 | Decision | Choice | Rationale |
 |---|---|---|
 | Day shape | Verify-heavy, ship `v0.1.0-lab.5` | The live answers unblock three issues; the epics cannot land today regardless |
-| Devices onboarded | Fix `vsrx-ci` only | One healthy `MANAGED` device answers all three questions; no bootstrap work |
+| Devices onboarded | Fix `lab-vsrx` only | One healthy `MANAGED` device answers all three questions; no bootstrap work |
 | Release claims | State the upstream blocker cleared, name what actually remains | The docs currently assert a blocker that does not exist |
 | Container 612 | New, protected, TLS on LAN | 606 is loopback-only and therefore unusable as a client endpoint |
 | 612 address | `203.0.113.13`, `rustsdcmcp-612.example.net` | `.212` is taken by 610; leaves `rustsdcmcp.example.net` pointing at 606 so existing docs stay true |
@@ -167,7 +167,7 @@ in production. The record carries `approver: null` alongside `approval_waiver:
 Ordering is load-bearing. Phase 0 gates Phase 1. Phase 1's certificate capture
 gates Phase 2. Phase 3 is independent of all of them. Phase 5 is last.
 
-### Phase 0 — Restore `vsrx-ci`
+### Phase 0 — Restore `lab-vsrx`
 
 Snapshot VM 114 first. One Junos commit, using `commit confirmed` so a mistake
 self-reverts:
@@ -198,7 +198,7 @@ prerequisite for options 1 and 2.
 **#21 — `BulkSyncDevices` direction.** The blocking unknown is whether sync
 imports device config into SDC or pushes SDC's view down to the device. On a
 management plane that is the difference between "accept local changes" and
-"overwrite the device." `vsrx-ci` sits at `OUT_OF_BAND_CHANGED` right now, which
+"overwrite the device." `lab-vsrx` sits at `OUT_OF_BAND_CHANGED` right now, which
 is precisely the scenario.
 
 This step mutates. It is gated: snapshot first, capture the full device config,
@@ -281,7 +281,7 @@ that make it usable as a client endpoint.
 
 | Property | Value |
 |---|---|
-| VMID / host | 612 on pve2 |
+| VMID / host | 612 on pve-a |
 | Hostname | `rustsdcmcp-612` |
 | Template | `debian-13-standard_13.1-2_amd64` |
 | Resources | 1 core, 512 MB RAM, 512 MB swap, 4 GB rootfs, unprivileged, `nesting=1` |
@@ -319,9 +319,9 @@ time, and which #15 partially addressed by generating the package README.
 
 | Risk | Mitigation |
 |---|---|
-| Junos commit breaks `vsrx-ci` | Snapshot VM 114; `commit confirmed`; `.162` untouched |
+| Junos commit breaks `lab-vsrx` | Snapshot VM 114; `commit confirmed`; `.162` untouched |
 | `BulkSyncDevices` overwrites the device | Snapshot; single-device scope; config diff before and after. If it pushes, stop and leave #21 open with the direction documented — that is still a win |
-| Protected guests | 103 `vsrx-prod` and 301 are never touched. 103 also carries `hhome` and serves the real network |
+| Protected guests | Production guests are never touched |
 | 612 tagged protected before it works | Tag last, after validation |
 | Lab mode weakens change control | Per-deployment opt-in, default off, tamper-evident waiver digest, startup warning, documented in README, own PR |
 | CLI adoption silently moves 606's durable state or approval TTL | Precedence implemented with `was_supplied`, not a default comparison; tests cover the existing-config case; verify 606 after upgrade |

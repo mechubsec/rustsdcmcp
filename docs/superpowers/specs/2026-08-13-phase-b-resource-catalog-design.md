@@ -216,7 +216,7 @@ closed rather than truncating.
 
 ## Live verification
 
-`vsrx-ci` (VMID 907, pve2, tagged `ci`) is the SDC test device. Deploy 606
+`lab-vsrx` (VMID 907, pve-a, tagged `ci`) is the SDC test device. Deploy 606
 first, then 951.
 
 The tenant has no security-profile objects, so a live read of

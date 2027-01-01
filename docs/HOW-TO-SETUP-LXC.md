@@ -95,7 +95,7 @@ without it.
 
 ```bash
 pct create 614 local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst \
-    --hostname test-twoperson-sdc \
+    --hostname sdcmcp-test \
     --cores 1 --memory 512 --swap 512 \
     --rootfs local-lvm:4 \
     --unprivileged 1 --features nesting=1 \
@@ -109,7 +109,7 @@ pct start 614
 512 MB and one core is enough. The tags matter: `disposable` is what marks a
 guest as safe to destroy, and the fleet's own safety rules key on it.
 
-For lab mode, use VMID 615 with IP `.235`, hostname `test-labmode-sdc`, and tag
+For lab mode, use a second VMID, IP and hostname, and tag
 `labmode` instead of `twoperson`.
 
 ## 4. Install

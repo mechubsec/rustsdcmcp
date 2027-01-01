@@ -1971,7 +1971,7 @@ impl SdcClient {
     ///
     /// **Direction: import.** `BulkSyncDevices` reads the device and updates
     /// SDC's model to match; it does not push SDC's view down. Confirmed
-    /// against `vsrx-ci` on the live tenant (snapshot-gated, single device):
+    /// against `lab-vsrx` on the live tenant (snapshot-gated, single device):
     /// the device's commit log was unchanged across the sync. The OpenAPI spec
     /// states no direction, which is why the finding is recorded in
     /// `docs/sdc-api/README.md` §5 and repeated here — this is the one property

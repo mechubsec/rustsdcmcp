@@ -19,7 +19,7 @@
 - Any tool that mutates state must be listed in `WRITE_TOOLS` (`crates/rustsdcmcp/src/server.rs:88`). A wildcard token scope grants no write tool; that is enforced upstream in `mecmcp-auth` and must not be worked around.
 - Adding or removing a tool changes `KNOWN_TOOLS` and breaks `crates/rustsdcmcp/tests/tool_contract.rs`, which asserts an exact count. Update the count and its comment in the same commit.
 - **Any tool-surface change forces a token re-mint.** Token tool scopes are explicit allowlists, so existing tokens will not see new tools. Call this out in the PR description.
-- Live verification uses `vsrx-ci` — VMID **907**, node **pve2**, tag `ci`. It is the SDC test device and is meant to be used. Reach pve2 directly (`ssh root@pve2.example.net`); pve3 may be down. Snapshot with `qm snapshot 907 <name>` before any device mutation.
+- Live verification uses `lab-vsrx` — VMID **907**, node **pve-a**, tag `ci`. It is the SDC test device and is meant to be used. Reach pve-a directly (`ssh root@pve-a.example.net`); pve-b may be down. Snapshot with `qm snapshot 907 <name>` before any device mutation.
 - Deploy order for anything reaching a container is **606 (test) first, then 951 (production)**.
 
 ---
@@ -55,7 +55,7 @@ This is an investigation, not a code change. It gates Task 6. Do not design a mi
 Snapshot first:
 
 ```bash
-ssh root@pve2.example.net "qm snapshot 907 pre-66-investigation --description 'before #66 preview-format investigation'"
+ssh root@pve-a.example.net "qm snapshot 907 pre-66-investigation --description 'before #66 preview-format investigation'"
 ```
 
 Upload a template that places an unreferenced object. The YAML schema is recorded in `docs/sdc-api/README.md` §10:
@@ -76,7 +76,7 @@ spec:
 Upload and deploy it, using the credential inside container 951:
 
 ```bash
-ssh root@pve2.example.net "pct exec 951 -- sh -c 'set -a; . /etc/rustsdcmcp/credentials.env; set +a; \
+ssh root@pve-a.example.net "pct exec 951 -- sh -c 'set -a; . /etc/rustsdcmcp/credentials.env; set +a; \
   curl -s -X POST -H \"x-api-key: \$SDC_API_TOKEN\" \
   -F \"definition_file=@/tmp/probe.yaml\" \
   https://api.sdcloud.juniperclouds.net/api/v1/templates/workflow_definitions'"
@@ -837,7 +837,7 @@ The mitigation is post-apply divergence reporting, because a discrepancy that ca
 - [ ] **B-Step 3:** Populate it from the per-device deploy result (`deployed_config`), which `docs/sdc-api/README.md` §4 records as the deploy-side counterpart of the preview's `config_diff`.
 - [ ] **B-Step 4:** Run it; expect PASS.
 - [ ] **B-Step 5:** Compare the two in the apply path and record a divergence in the result and the audit trail. Do not fail the apply — the change is already committed by then, and failing would misreport a completed deploy.
-- [ ] **B-Step 6:** Live-verify on `vsrx-ci` by reproducing the Task 1 condition and confirming the divergence is reported.
+- [ ] **B-Step 6:** Live-verify on `lab-vsrx` by reproducing the Task 1 condition and confirming the divergence is reported.
 - [ ] **B-Step 7:** Commit and update #66 with what remains unexplained.
 
 ---
