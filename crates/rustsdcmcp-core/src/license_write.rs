@@ -290,6 +290,59 @@ impl SdcPreparedLicenseWrite {
     }
 }
 
+/// The device's complete license or certificate state for one action: what a
+/// write is bound to at prepare and compared against at apply.
+pub(crate) async fn observe_state(
+    client: &SdcClient,
+    action: LicenseWriteOperation,
+    device_uuid: &str,
+    cancellation: &CancellationToken,
+) -> Result<Value, SdcError> {
+    use LicenseWriteOperation::*;
+    crate::client::validate_atom("device_uuid", device_uuid)?;
+    let all = async |collection: &str| {
+        let segments = ["api", "v1", "devices", device_uuid, collection];
+        let (items, count) = client.list_complete(&segments, cancellation).await?;
+        let count = count.unwrap_or(items.len() as u64);
+        Ok::<_, SdcError>(json!({ "items": items, "count": count }))
+    };
+    match action {
+        InstallLicense => all("licenses").await,
+        InstallCaCertificate => all("ca_certificates").await,
+        InstallLocalCertificate => all("local_certificates").await,
+        // A delete can target either certificate type.
+        DeleteCertificate => Ok(json!({
+            "ca_certificates": all("ca_certificates").await?,
+            "local_certificates": all("local_certificates").await?,
+        })),
+    }
+}
+
+/// Require a certificate delete to name exactly one certificate in the observed
+/// state, so the approver knows which one goes.
+pub(crate) fn check_delete_target(request: &Value, before: &Value) -> Result<(), SdcError> {
+    let list = match request.get("type").and_then(Value::as_str) {
+        Some("CA") => "ca_certificates",
+        Some("LOCAL") => "local_certificates",
+        _ => {
+            return Err(SdcError::InvalidInput(
+                "a certificate delete takes `name` and a `type` of CA or LOCAL",
+            ));
+        }
+    };
+    let matches = request.get("name").and_then(Value::as_str).map(|name| {
+        before[list]["items"].as_array().map_or(0, |items| {
+            items.iter().filter(|item| item["name"] == name).count()
+        })
+    });
+    if matches != Some(1) {
+        return Err(SdcError::InvalidInput(
+            "a certificate delete must name exactly one certificate of its type on the device",
+        ));
+    }
+    Ok(())
+}
+
 /// Request fields of an install that are identifiers, safe to show a caller.
 const VISIBLE_REQUEST_FIELDS: &[&str] = &["ca_profile_id", "certificate_id"];
 
@@ -455,58 +508,13 @@ impl SdcLicenseTransaction {
     /// compares it to the state observed at prepare time. This prevents
     /// deleting a replaced certificate or installing into a mutated state.
     async fn target_unchanged(&self, staged: &SdcPreparedLicenseWrite) -> Result<bool, SdcError> {
-        use LicenseWriteOperation::*;
-        let current = match staged.action() {
-            InstallLicense => {
-                self.client
-                    .list_licenses(
-                        &staged.device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        &self.cancellation,
-                    )
-                    .await?
-            }
-            InstallCaCertificate => {
-                self.client
-                    .list_device_ca_certificates(
-                        &staged.device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        &self.cancellation,
-                    )
-                    .await?
-            }
-            InstallLocalCertificate => {
-                self.client
-                    .list_device_local_certificates(
-                        &staged.device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        &self.cancellation,
-                    )
-                    .await?
-            }
-            DeleteCertificate => {
-                let ca_certs = self
-                    .client
-                    .list_device_ca_certificates(
-                        &staged.device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        &self.cancellation,
-                    )
-                    .await?;
-                let local_certs = self
-                    .client
-                    .list_device_local_certificates(
-                        &staged.device_uuid,
-                        crate::ListRequest::new(0, 100, 100)?,
-                        &self.cancellation,
-                    )
-                    .await?;
-                serde_json::json!({
-                    "ca_certificates": ca_certs,
-                    "local_certificates": local_certs,
-                })
-            }
-        };
+        let current = observe_state(
+            &self.client,
+            staged.action(),
+            &staged.device_uuid,
+            &self.cancellation,
+        )
+        .await?;
         let digest = |value: &Value| {
             canonical_digest(value).map_err(|error| SdcError::PreparedChange(error.to_string()))
         };

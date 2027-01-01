@@ -13,6 +13,9 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- License and certificate writes now read the device's whole list, not the first
+  100, both at prepare and when rechecking for drift at apply.
+  `delete_certificate` must name exactly one certificate of its `type`.
 - `prepare_*` now refuses a write body the client would not send (over 1 MiB),
   so it cannot be approved and then fail at apply.
 - `prepare_sdc_nat_write` checks each action's shape: only the identifiers that
