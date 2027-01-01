@@ -52,20 +52,20 @@ mkdir -p target/release
 
 # Pull and extract the binary from the release image. The image is multi-arch
 # and the package is amd64, so name the platform or an arm64 host gets arm64.
-docker pull --platform linux/amd64 ghcr.io/mechubsec/rustsdcmcp:1.1.1
-docker create --platform linux/amd64 --name sx ghcr.io/mechubsec/rustsdcmcp:1.1.1
+docker pull --platform linux/amd64 ghcr.io/mechubsec/rustsdcmcp:1.2.0
+docker create --platform linux/amd64 --name sx ghcr.io/mechubsec/rustsdcmcp:1.2.0
 docker cp sx:/usr/local/bin/rustsdcmcp target/release/rustsdcmcp
 docker rm sx
 
 # Obtain the binary's source commit from the image OCI label
-source_commit=$(docker inspect ghcr.io/mechubsec/rustsdcmcp:1.1.1 \
+source_commit=$(docker inspect ghcr.io/mechubsec/rustsdcmcp:1.2.0 \
     --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 # Or from the release tag if the image label is unavailable (peel annotated tags):
-# source_commit=$(git rev-parse v1.1.1^{commit})
+# source_commit=$(git rev-parse v1.2.0^{commit})
 
 SDCMCP_PACKAGE_SKIP_BUILD=1 SDCMCP_BINARY_SOURCE_COMMIT="$source_commit" \
     scripts/build-package.sh
-# >> Wrote dist/<commit>/rustsdcmcp_1.1.1.<date>.<commit>_amd64.tar.gz
+# >> Wrote dist/<commit>/rustsdcmcp_1.2.0.<date>.<commit>_amd64.tar.gz
 ```
 
 **The source commit is required**: the package records it as provenance in
@@ -116,7 +116,7 @@ For lab mode, use a second VMID, IP and hostname, and tag
 ## 4. Install
 
 ```bash
-pct push "$VMID" dist/<commit>/rustsdcmcp_1.1.1.*_amd64.tar.gz /tmp/pkg.tar.gz
+pct push "$VMID" dist/<commit>/rustsdcmcp_1.2.0.*_amd64.tar.gz /tmp/pkg.tar.gz
 pct exec "$VMID" -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rustsdcmcp_*/ && bash packaging/lxc/install.sh'
 ```
 
