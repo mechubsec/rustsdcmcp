@@ -40,7 +40,7 @@ rmcp handler helpers currently consumed by `rustsdcmcp`.
   compatibility layer.
 - Track every reusable compatibility function, method, and type in mecmcp.
 - Produce an amd64 Debian 13 lab package following mecmcp packaging standards.
-- Deploy the exact package to VMID 606 on `pve2`.
+- Deploy the exact package to VMID 606 on `pve-a`.
 - Validate authentication, authorization, audit behavior, and read-only SDC API
   access without making an SDC policy change.
 
@@ -232,15 +232,15 @@ and no release tag is created.
 
 ## LXC Design
 
-VMID 602 is already assigned cluster-wide to the running `journal-collector`
-LXC on `pve3`. It must not be modified. The user selected VMID 606 on `pve2`
+VMID 602 is already assigned cluster-wide to the running `unrelated-service`
+LXC on `pve-b`. It must not be modified. The user selected VMID 606 on `pve-a`
 instead.
 
 The deployment target is:
 
 | Setting | Value |
 | --- | --- |
-| Proxmox node | `pve2` |
+| Proxmox node | `pve-a` |
 | VMID | `606` |
 | Hostname | `rustsdcmcp-606` |
 | DNS name | `rustsdcmcp.example.net` |

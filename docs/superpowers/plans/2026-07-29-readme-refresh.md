@@ -191,7 +191,7 @@ Retain or rewrite the security commitments so the README explicitly covers:
 - no direct deploy tool and no unauthenticated writes.
 ```
 
-Add a completed-work summary with VMID 606 on `pve2`, Debian 13, DNS
+Add a completed-work summary with VMID 606 on `pve-a`, Debian 13, DNS
 `rustsdcmcp.example.net`, the loopback-only endpoint, the private prerelease and
 SBOM, and the qualified live read-only results. Link the detailed acceptance
 record at `docs/lab-deployment-606.md`. Do not copy the tenant ID, API key,

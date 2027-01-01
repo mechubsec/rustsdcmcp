@@ -49,7 +49,7 @@ The refreshed README must preserve these verified project facts:
 - The archive targets Debian 13 AMD64, includes an SBOM, installs a loopback-only
   Streamable HTTP service on port `30032`, and follows the file ownership and
   mode requirements in `docs/operations.md`.
-- The deployed lab instance is VMID 606 on `pve2`, reachable for operators as
+- The deployed lab instance is VMID 606 on `pve-a`, reachable for operators as
   `rustsdcmcp.example.net` and serving MCP only on `127.0.0.1:30032`.
 - The package pins the `mecmcp` `changeset-v0.3.6` release. All 59 temporary
   compatibility declarations remain tied to upstream mecmcp issues through the

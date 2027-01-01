@@ -740,11 +740,11 @@ no GitHub release or MCP Registry entry was published. Use `v0.4.1`.
   ownership already matches the destination's. When the owners genuinely differ
   the call still happens, so the fix is conditional rather than universal.
   
-  rustsdcmcp itself was unaffected: LXC 951 (`prod-sdcmcp`) runs
+  rustsdcmcp itself was unaffected: the production container runs
   `SystemCallFilter=~@privileged` with `SystemCallErrorNumber=EPERM`, so the
   denied `chown` returns an error the `let _ =` swallows rather than killing
   the process. Verified live: the 0.0.2 production binary (mecmcp v0.23.0) was
-  driven through `prepare_sdc_object_write` on LXC 615 `test-labmode-sdc`
+  driven through `prepare_sdc_object_write` on a lab test container
   (identical unit) against an already-existing `changeset-state.json` — the
   exact branch that takes the `chown` — and the write landed without restart or
   `status=31/SYS`.

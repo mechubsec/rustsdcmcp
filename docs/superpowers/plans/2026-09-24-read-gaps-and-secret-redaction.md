@@ -1314,4 +1314,4 @@ Set the count to `66`, add `#156 added three global-settings singletons and the 
 
 - [ ] **Step 5: Open the PR** with `Closes #156` and a "Not verified" section listing: tunnel paging (lab has no tunnels), site PSK redaction and ICAP redaction (no sites or ICAP servers seen on lab), and the untested redaction call sites.
 
-- [ ] **Step 6: Live check after deploy to a test rig.** The test rigs are stopped by default. Start `test-labmode-sdc`, call every new tool once, and record which return data versus empty. Call `list_sdc_resources resource=icap_servers size=1`. If one exists, confirm both password fields read `[REDACTED]`. Stop the rig again.
+- [ ] **Step 6: Live check after deploy to a test rig.** The test rigs are stopped by default. Start `test-rig`, call every new tool once, and record which return data versus empty. Call `list_sdc_resources resource=icap_servers size=1`. If one exists, confirm both password fields read `[REDACTED]`. Stop the rig again.

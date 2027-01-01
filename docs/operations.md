@@ -495,7 +495,7 @@ when minting a token that should author IPS content.
 - **No zone or address scoping inside IPS rules or exempt rules.** SDC's IPS rule model has no
   match zones, source, or destination. A device-imported IDP policy whose rules
   matched specific zones and a host was rewritten to `any`/`any`/`any` on the
-  next policy deploy (lab tenant, vSRX 24.4R2.21, 2026-10-13). In SDC, scope
+  next policy deploy (lab tenant, vSRX, 2026-10-13). In SDC, scope
   comes from the firewall rule the IPS profile is attached to.
 - **Adding signatures to a profile means creating a rule.** A profile body has
   only `name` and `description`; a rule references signatures by UUID in

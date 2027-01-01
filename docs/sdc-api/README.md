@@ -202,7 +202,7 @@ The spec's `filter` parameter is not exposed (YAGNI).
 
 **SDC's view against the device.** On 2026-09-24 `list_sdc_device_config` was
 compared, section by section, with `show configuration` and
-`show interfaces terse` on the lab vSRX `vsrx-ci` (26.2R1.7) through
+`show interfaces terse` on the lab vSRX `lab-vsrx` (`<junos-version>`) through
 rustjunosmcp:
 
 | Section | SDC returned | Device | Verdict |
@@ -312,7 +312,7 @@ model does not represent dynamic-address feeds.
 
 #### Answered 2026-08-12: it imports, and it syncs *inventory*, not config
 
-Executed against `vsrx-ci` on the live tenant, snapshot-gated, scoped to the
+Executed against `lab-vsrx` on the live tenant, snapshot-gated, scoped to the
 single device. `POST /api/v1/devices/sync` with `{"uuids":["a0f049c4-…"]}`
 returned `200` and `{"sync_id":"3d5e881b-…"}`.
 
@@ -349,7 +349,7 @@ matter to anyone planning to reuse the polling code:
    `PENDING` / `IN_PROGRESS` / `COMPLETED` / `PARTIAL_SUCCESS` / `FAILED`.
 2. The per-device array is `device_sync_status`, not the deploy path's
    structure, and its `name` carries the device's *hostname*
-   (`source-device`), not the SDC device name (`srx17861259151621`).
+   (`source-device`), not the SDC device name (`srx00000000000000`).
 
 The job also reported `SUCCESS` on the first poll, within seconds — no
 intermediate state was observable, so the non-terminal vocabulary is still
@@ -373,7 +373,7 @@ Also confirmed: the spec misspells the firewall hierarchy path segment as
 
 ### 7. Certificate and licence reads carry no key material (2026-08-12)
 
-Captured from the live tenant against `vsrx-ci`
+Captured from the live tenant against `lab-vsrx`
 (`00000000-0000-4000-8000-000000000003`). All six read endpoints returned
 `200`. This answers the structural concern in #50, which was explicit that key
 material had been *neither observed nor ruled out*.
@@ -536,7 +536,7 @@ generalize the deploy restriction to template operations.
 
 ### 10. Templates do not protect config from a policy deploy (2026-08-12)
 
-The experiment #33 asked for, run against `vsrx-ci` on the live tenant.
+The experiment #33 asked for, run against `lab-vsrx` on the live tenant.
 
 #### Uploading a custom template
 

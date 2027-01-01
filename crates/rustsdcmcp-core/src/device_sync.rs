@@ -3,7 +3,7 @@
 //! # What this is, and what it is not
 //!
 //! `BulkSyncDevices` **imports**, and it reconciles **inventory only**. Verified
-//! against `vsrx-ci` on the live tenant (`docs/sdc-api/README.md` §5): the
+//! against `lab-vsrx` on the live tenant (`docs/sdc-api/README.md` §5): the
 //! device's commit log was unchanged across the sync, and the state it moved was
 //! the inventory pair alone —
 //!
