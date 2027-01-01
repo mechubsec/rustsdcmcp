@@ -49,6 +49,75 @@ impl LicenseWriteOperation {
             Self::DeleteCertificate => "certificate_delete",
         }
     }
+
+    /// Turn an install body into the spec's form parts. A delete has none.
+    ///
+    /// File contents are sent as the given text, so only text formats (license
+    /// text, PEM) can be uploaded. Errors never quote the body.
+    pub(crate) fn form_parts(self, body: &Value) -> Result<Vec<FormPart>, SdcError> {
+        // (field, is a file, required)
+        let (fields, refusal): (&[(&str, bool, bool)], &str) = match self {
+            Self::InstallLicense => (
+                &[
+                    ("license_file", true, false),
+                    ("secondary_license_file", true, false),
+                ],
+                "a license install takes only the strings license_file and \
+                 secondary_license_file",
+            ),
+            Self::InstallCaCertificate => (
+                &[
+                    ("ca_certificate", true, true),
+                    ("ca_profile_id", false, true),
+                ],
+                "a CA certificate install takes exactly the strings ca_certificate \
+                 and ca_profile_id",
+            ),
+            Self::InstallLocalCertificate => (
+                &[
+                    ("certificate_id", false, true),
+                    ("local_certificate", true, true),
+                    ("local_certificate_key_file", true, true),
+                    ("pass_phrase", false, true),
+                ],
+                "a local certificate install takes exactly the strings certificate_id, \
+                 local_certificate, local_certificate_key_file and pass_phrase",
+            ),
+            Self::DeleteCertificate => return Ok(Vec::new()),
+        };
+        let refuse = || SdcError::InvalidInput(refusal);
+        let body = body.as_object().ok_or_else(refuse)?;
+        let parts = body
+            .iter()
+            .map(|(key, value)| {
+                let &(name, is_file, _) = fields
+                    .iter()
+                    .find(|(name, ..)| name == key)
+                    .ok_or_else(refuse)?;
+                let value = value.as_str().ok_or_else(refuse)?.to_owned();
+                Ok(FormPart {
+                    name,
+                    value,
+                    is_file,
+                })
+            })
+            .collect::<Result<Vec<_>, SdcError>>()?;
+        if parts.is_empty()
+            || fields
+                .iter()
+                .any(|(name, _, required)| *required && !body.contains_key(*name))
+        {
+            return Err(refuse());
+        }
+        Ok(parts)
+    }
+}
+
+/// One part of an install's multipart form.
+pub(crate) struct FormPart {
+    pub(crate) name: &'static str,
+    pub(crate) value: String,
+    pub(crate) is_file: bool,
 }
 
 /// Exact license/certificate write bound into a change-set action.
@@ -195,6 +264,7 @@ impl SdcPreparedLicenseWrite {
                 "write body contains a redaction marker; re-read the field value out-of-band",
             ));
         }
+        self.action.form_parts(&self.request)?;
         let plan = plan_artifact(self.action, &self.device_uuid, &self.request, &self.before);
         if canonical_digest(&plan).map_err(|error| SdcError::PreparedChange(error.to_string()))?
             != self.plan_digest
@@ -723,7 +793,7 @@ mod tests {
         SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
             "device-123".to_owned(),
-            json!({"license_key": "TEST-KEY-123"}),
+            json!({"license_file": "TEST-KEY-123"}),
             before,
         )
         .expect("prepared license write")
@@ -744,13 +814,15 @@ mod tests {
             "certificate_id": "cert-1",
             "ca_profile_id": "profile-1",
         });
-        let prepared = SdcPreparedLicenseWrite::new(
-            LicenseWriteOperation::InstallLocalCertificate,
-            "device-123".to_owned(),
-            request.clone(),
-            Value::Null,
-        )
-        .expect("prepared write");
+        // Built by hand: a stored record may hold fields `new` now refuses.
+        let prepared = SdcPreparedLicenseWrite {
+            operation: "license_write".to_owned(),
+            action: LicenseWriteOperation::InstallLocalCertificate,
+            device_uuid: "device-123".to_owned(),
+            request: request.clone(),
+            before: Value::Null,
+            plan_digest: "unused".to_owned(),
+        };
         let result = LicenseApplyResult {
             operation_id: "op-1".to_owned(),
             plan: prepared.plan(),
@@ -996,7 +1068,7 @@ mod tests {
         let error = SdcPreparedLicenseWrite::new(
             LicenseWriteOperation::InstallLicense,
             "device-123".to_owned(),
-            json!({"license_key": crate::REDACTED}),
+            json!({"license_file": crate::REDACTED}),
             Value::Null,
         )
         .expect_err("a redaction marker in the request body must be refused");

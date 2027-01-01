@@ -4,13 +4,18 @@
 //! its reusable foundations are tracked in mecmcp issue #90.
 
 use crate::{
-    DeployRequest, DeploymentStatus, DeviceConfigSection, ImageJob, JobStatus, ListRequest,
-    ListRequestError, PolicyOperation, PreviewRequest, ResourceKind, SdcConfig, SdcPreparedChange,
-    SdcPreparedTarget, TenantScope, WritableResource, models::PreviewResponse,
+    DeployRequest, DeploymentStatus, DeviceConfigSection, ImageJob, JobStatus,
+    LicenseWriteOperation, ListRequest, ListRequestError, PolicyOperation, PreviewRequest,
+    ResourceKind, SdcConfig, SdcPreparedChange, SdcPreparedTarget, TenantScope, WritableResource,
+    license_write::FormPart, models::PreviewResponse,
 };
 use futures::StreamExt as _;
 use mecmcp_secret::OutboundSecret;
-use reqwest::{Method, StatusCode, header::HeaderValue};
+use reqwest::{
+    Method, StatusCode,
+    header::HeaderValue,
+    multipart::{Form, Part},
+};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -1793,6 +1798,47 @@ impl SdcClient {
         .await
     }
 
+    /// Read a device job status. These endpoints answer `SUCCESS`, `FAILURE`
+    /// or `INPROGRESS`, not the values preview and deploy use.
+    async fn device_job_status(
+        &self,
+        segments: &[&str],
+        cancellation: &CancellationToken,
+    ) -> Result<JobStatus, SdcError> {
+        let mut reply: JobStatus = self.get(segments, &[], cancellation).await?;
+        if let DeploymentStatus::Unrecognized(value) = &reply.status {
+            reply.status = match value.as_str() {
+                "SUCCESS" => DeploymentStatus::Completed,
+                "FAILURE" => DeploymentStatus::Failed,
+                "INPROGRESS" => DeploymentStatus::InProgress,
+                _ => reply.status,
+            };
+        }
+        Ok(reply)
+    }
+
+    /// POST one install as `multipart/form-data`.
+    async fn send_form(
+        &self,
+        segments: &[&str],
+        action: LicenseWriteOperation,
+        body: &Value,
+        cancellation: &CancellationToken,
+    ) -> Result<Value, SdcError> {
+        let parts = action.form_parts(body)?;
+        let (status, raw) = self
+            .send_parts::<()>(
+                Method::POST,
+                segments,
+                &[],
+                None,
+                Some(&parts),
+                cancellation,
+            )
+            .await?;
+        write_reply(status, raw)
+    }
+
     /// POST one device job once, then poll it to a terminal status.
     ///
     /// Nothing is sent unless the identifier and body validate. After the
@@ -1809,11 +1855,37 @@ impl SdcClient {
     ) -> Result<(String, DeploymentStatus), SdcError> {
         validate_atom("device_uuid", device_uuid)?;
         validate_object_body(body)?;
-        let reply = self
-            .send_write(Method::POST, path, Some(body), cancellation)
-            .await?;
+        // Installs are multipart uploads in the spec; a delete is JSON.
+        let reply = match kind {
+            JobKind::DeleteCertificate => {
+                self.send_write(Method::POST, path, Some(body), cancellation)
+                    .await?
+            }
+            JobKind::InstallLicense => {
+                self.send_form(
+                    path,
+                    LicenseWriteOperation::InstallLicense,
+                    body,
+                    cancellation,
+                )
+                .await?
+            }
+            JobKind::InstallCaCertificate => {
+                let action = LicenseWriteOperation::InstallCaCertificate;
+                self.send_form(path, action, body, cancellation).await?
+            }
+            JobKind::InstallLocalCertificate => {
+                let action = LicenseWriteOperation::InstallLocalCertificate;
+                self.send_form(path, action, body, cancellation).await?
+            }
+            JobKind::Preview | JobKind::Deploy => {
+                return Err(SdcError::InvalidInput("not a device job"));
+            }
+        };
+        // Each endpoint names its job ID after itself, e.g. `install_license_id`.
+        let id_field = format!("{}_id", path.last().ok_or(SdcError::UrlConstruction)?);
         let job_id = reply
-            .get("deploy_id")
+            .get(id_field.as_str())
             .and_then(Value::as_str)
             .filter(|job_id| validate_atom("job_id", job_id).is_ok())
             .ok_or(SdcError::MutationOutcomeUnknown)?
@@ -1835,9 +1907,8 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<JobStatus, SdcError> {
         validate_atom("job_id", job_id)?;
-        self.get(
+        self.device_job_status(
             &["api", "v1", "devices", "install_license", job_id],
-            &[],
             cancellation,
         )
         .await
@@ -1975,9 +2046,8 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<JobStatus, SdcError> {
         validate_atom("job_id", job_id)?;
-        self.get(
+        self.device_job_status(
             &["api", "v1", "devices", "install_ca_certificate", job_id],
-            &[],
             cancellation,
         )
         .await
@@ -1990,9 +2060,8 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<JobStatus, SdcError> {
         validate_atom("job_id", job_id)?;
-        self.get(
+        self.device_job_status(
             &["api", "v1", "devices", "install_local_certificate", job_id],
-            &[],
             cancellation,
         )
         .await
@@ -2005,9 +2074,8 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<JobStatus, SdcError> {
         validate_atom("job_id", job_id)?;
-        self.get(
+        self.device_job_status(
             &["api", "v1", "devices", "delete_certificate", job_id],
-            &[],
             cancellation,
         )
         .await
@@ -2552,7 +2620,7 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<Vec<u8>, SdcError> {
         let (status, body) = self
-            .send_parts(method, segments, query, body, cancellation)
+            .send_parts(method, segments, query, body, None, cancellation)
             .await?;
         let body = body?;
         if !status.is_success() {
@@ -2578,12 +2646,13 @@ impl SdcClient {
         segments: &[&str],
         query: &[(&str, &str)],
         body: Option<&B>,
+        form: Option<&[FormPart]>,
         cancellation: &CancellationToken,
     ) -> Result<(StatusCode, Result<Vec<u8>, SdcError>), SdcError> {
         let mut attempt: u32 = 0;
         loop {
             let outcome = self
-                .send_parts_once(method.clone(), segments, query, body, cancellation)
+                .send_parts_once(method.clone(), segments, query, body, form, cancellation)
                 .await?;
             let retryable = method == Method::GET
                 && attempt < MAX_RETRY_ATTEMPTS
@@ -2611,6 +2680,7 @@ impl SdcClient {
         segments: &[&str],
         query: &[(&str, &str)],
         body: Option<&B>,
+        form: Option<&[FormPart]>,
         cancellation: &CancellationToken,
     ) -> Result<SendOutcome, SdcError> {
         let mut url = self.base_url.clone();
@@ -2643,6 +2713,18 @@ impl SdcClient {
             .header(reqwest::header::ACCEPT, "application/json");
         if let Some(body) = body {
             request = request.json(body);
+        }
+        if let Some(parts) = form {
+            let multipart = parts.iter().fold(Form::new(), |multipart, part| {
+                let value = Part::text(part.value.clone());
+                let value = if part.is_file {
+                    value.file_name(part.name)
+                } else {
+                    value
+                };
+                multipart.part(part.name, value)
+            });
+            request = request.multipart(multipart);
         }
 
         let operation = async {
@@ -2716,24 +2798,29 @@ impl SdcClient {
         cancellation: &CancellationToken,
     ) -> Result<Value, SdcError> {
         let (status, raw) = self
-            .send_parts(method, segments, &[], body, cancellation)
+            .send_parts(method, segments, &[], body, None, cancellation)
             .await?;
-        let raw = match raw {
-            Ok(bytes) => bytes,
-            // SDC accepted the request, so the mutation may have landed even
-            // though its response could not be read. Reporting a plain failure
-            // here would invite a retry that duplicates a create.
-            Err(_) if status.is_success() => return Err(SdcError::MutationOutcomeUnknown),
-            Err(error) => return Err(error),
-        };
-        if !status.is_success() {
-            return Err(classify_api_error(status, &raw));
-        }
-        if raw.iter().all(u8::is_ascii_whitespace) {
-            return Ok(Value::Null);
-        }
-        serde_json::from_slice(&raw).map_err(|_| SdcError::MutationOutcomeUnknown)
+        write_reply(status, raw)
     }
+}
+
+/// Read one write's reply.
+fn write_reply(status: StatusCode, raw: Result<Vec<u8>, SdcError>) -> Result<Value, SdcError> {
+    let raw = match raw {
+        Ok(bytes) => bytes,
+        // SDC accepted the request, so the mutation may have landed even
+        // though its response could not be read. Reporting a plain failure
+        // here would invite a retry that duplicates a create.
+        Err(_) if status.is_success() => return Err(SdcError::MutationOutcomeUnknown),
+        Err(error) => return Err(error),
+    };
+    if !status.is_success() {
+        return Err(classify_api_error(status, &raw));
+    }
+    if raw.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Value::Null);
+    }
+    serde_json::from_slice(&raw).map_err(|_| SdcError::MutationOutcomeUnknown)
 }
 
 #[derive(Debug, Clone, Copy)]
