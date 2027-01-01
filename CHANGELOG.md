@@ -29,6 +29,9 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- Error text in audit records is now redacted the same way as the error
+  returned to the caller.
+
 - A firewall rule, NAT rule or NAT rule-group create with a `position` now
   records the rule ordering at prepare, shows it in the plan, and is refused at
   apply if the ordering changed. One prepared earlier without that record must
