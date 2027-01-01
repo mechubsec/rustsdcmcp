@@ -2,6 +2,7 @@
 
 use mecmcp_audit::{Attribution, AuditScope};
 use mecmcp_auth::{CallerCtx, NoGrant};
+use mecmcp_redact::redact_text;
 use mecmcp_server::{
     OutputRedaction, ResultFormat, ResultLimits, audit_scope, authorize_call,
     caller_from_extensions, filter_tools_for_scope, tool_error, tool_result,
@@ -351,7 +352,9 @@ fn approver_actor_type(caller: Option<&CallerCtx<NoGrant>>) -> mecmcp_audit::Act
 fn finish<T: Serialize>(mut audit: AuditScope, result: Result<T, SdcError>) -> CallToolResult {
     match &result {
         Ok(_) => audit.succeed(),
-        Err(error) => audit.fail(error),
+        // mecmcp-audit only truncates, so redact here, as `tool_result` does
+        // for the caller's copy.
+        Err(error) => audit.fail(redact_text(&error.to_string())),
     }
     tool_result(
         result,
@@ -4487,6 +4490,48 @@ mod tests {
         let result: Result<Unserializable, SdcError> = Ok(Unserializable);
         let call_result = finish_redacted(audit, result);
         assert_eq!(call_result.is_error, Some(true));
+    }
+
+    /// The audit record of a failed call carries the same redacted error text
+    /// the caller sees, not the raw upstream message.
+    #[test]
+    fn finish_redacts_the_error_text_it_records() {
+        let log = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let writer = Arc::clone(&log);
+        // Process-wide, because a thread-scoped subscriber loses events when a
+        // parallel test registers the audit callsite first.
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || LogWriter(Arc::clone(&writer)))
+            .try_init()
+            .expect("the only global subscriber in this test binary");
+        let audit = AuditScope::new(Attribution::stdio(), "list_sdc_devices", "read", vec![]);
+        finish::<()>(
+            audit,
+            Err(SdcError::Api {
+                status: 400,
+                code: "audit_probe".to_owned(),
+                message: "rejected password hunter2-secret".to_owned(),
+            }),
+        );
+        let text = String::from_utf8(log.lock().expect("log").clone()).expect("utf-8");
+        let record = text
+            .lines()
+            .find(|line| line.contains("audit_probe"))
+            .expect("audit record");
+        assert!(!record.contains("hunter2-secret"), "{record}");
+    }
+
+    struct LogWriter(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogWriter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("log").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     /// `finish` must not re-run the shared denylist scan over a value

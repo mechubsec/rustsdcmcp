@@ -29,6 +29,8 @@ layer was deleted in #36 on the move to mecmcp 0.7.2, and the ledger itself in
 
 ### Fixed
 
+- Error text in audit records is now redacted the same way as the error
+  returned to the caller.
 - The streamable-HTTP listener no longer limits the whole server to 4
   concurrent tool calls. The shared per-target limit keys on `tenant`, and
   there is only one; the per-token (16) and global (64) limits still apply.

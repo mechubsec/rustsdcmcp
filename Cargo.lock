@@ -2177,6 +2177,7 @@ dependencies = [
  "mecmcp-audit",
  "mecmcp-auth",
  "mecmcp-changeset",
+ "mecmcp-redact",
  "mecmcp-runtime",
  "mecmcp-secret",
  "mecmcp-server",
